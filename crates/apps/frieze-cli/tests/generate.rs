@@ -31,6 +31,11 @@
 //! workspace fixture keeps a single frieze-configured member so the
 //! resolution matrix reuses one scratch build per fixture.
 //!
+//! The reference example under `examples/basic/` is held to the same
+//! harness: its committed generated document must pass
+//! `cargo frieze generate --check`, so the example a new user copies
+//! never drifts from what the CLI actually produces.
+//!
 //! The tests invoke real cargo builds, so they are serialized through
 //! a lock and each fixture gets its own build directory
 //! (`target/e2e/<fixture>/`) to keep runs independent; the directory
@@ -79,13 +84,19 @@ fn run_generate_args(fixture: &str, args: &[&str]) -> std::process::Output {
 /// fixture — workspace fixtures exercise resolution from the root and
 /// from member directories, all sharing the fixture's build directory.
 fn run_generate_from(fixture: &str, subdir: &str, args: &[&str]) -> std::process::Output {
+    run_generate_in(&fixture_dir(fixture).join(subdir), fixture, args)
+}
+
+/// Runs `cargo-frieze generate` inside `dir`, building under
+/// `target/e2e/<build_dir>/`.
+fn run_generate_in(dir: &Path, build_dir: &str, args: &[&str]) -> std::process::Output {
     Command::new(env!("CARGO_BIN_EXE_cargo-frieze"))
         .arg("generate")
         .args(args)
-        .current_dir(fixture_dir(fixture).join(subdir))
+        .current_dir(dir)
         .env(
             "CARGO_TARGET_DIR",
-            repo_root().join("target/e2e").join(fixture),
+            repo_root().join("target/e2e").join(build_dir),
         )
         .output()
         .expect("cargo-frieze must spawn")
@@ -166,6 +177,28 @@ fn single_output_generates_the_declared_document() {
     let rerun = run_generate("single-output");
     assert!(rerun.status.success());
     assert_eq!(read(&output_file), expected);
+}
+
+#[test]
+fn the_basic_example_commits_a_fresh_generated_document() {
+    let _guard = E2E_LOCK
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    // Check mode only: the committed document is the thing under test,
+    // so the run must never rewrite it.
+    let check = run_generate_in(
+        &repo_root().join("examples/basic"),
+        "example-basic",
+        &["--check"],
+    );
+    let stdout = String::from_utf8_lossy(&check.stdout);
+    let stderr = String::from_utf8_lossy(&check.stderr);
+    assert!(
+        check.status.success(),
+        "`cargo frieze generate --check` failed in examples/basic; if \
+         generated/openapi.yaml is stale, regenerate it with `cargo frieze generate` \
+         there.\nstdout:\n{stdout}\nstderr:\n{stderr}"
+    );
 }
 
 #[test]

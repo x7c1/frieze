@@ -21,6 +21,8 @@ crates/
     frieze-macros        # proc-macro crate
     frieze-wire          # Composition root: injects the concrete gateways into the interactors
     frieze               # User-facing API: Schema / Register traits + SchemasBuilder registry
+examples/
+  basic                  # Reference example (publish = false): derived types composed into a partial
 ```
 
 ## Dependency direction

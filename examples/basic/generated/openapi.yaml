@@ -1,0 +1,47 @@
+openapi: 3.0.3
+info:
+  title: Bookshelf API
+  version: 0.1.0
+paths:
+  /books/{id}:
+    get:
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          format: int64
+          type: integer
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Book'
+          description: The book with the given catalog number.
+components:
+  schemas:
+    Author:
+      type: object
+      description: The person credited with writing a book.
+      required:
+      - name
+      properties:
+        name:
+          type: string
+    Book:
+      type: object
+      description: A book in the catalog.
+      required:
+      - id
+      - title
+      - author
+      properties:
+        id:
+          type: integer
+          description: The catalog number.
+          format: int64
+        title:
+          type: string
+        author:
+          $ref: '#/components/schemas/Author'

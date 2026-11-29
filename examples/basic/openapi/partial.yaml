@@ -1,0 +1,21 @@
+openapi: 3.0.3
+info:
+  title: Bookshelf API
+  version: 0.1.0
+paths:
+  /books/{id}:
+    get:
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        "200":
+          description: The book with the given catalog number.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Book"

@@ -1,0 +1,15 @@
+# Reference example: schemas derived from Rust types, composed into a
+# hand-written partial by `cargo frieze generate`. See README.md.
+[package]
+name = "frieze-example-basic"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+frieze = { path = "../../crates/libs/frieze" }
+
+[[package.metadata.frieze.outputs]]
+name    = "default"
+partial = "openapi/partial.yaml"
+output  = "generated/openapi.yaml"
