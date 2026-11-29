@@ -18,6 +18,13 @@
 //! to merge it into one or more partials without re-running the
 //! boundary conversion.
 //!
+//! [`compose`] and [`compose_components`] also check the partial's
+//! `$ref`s into `components.schemas` against the composed map: a
+//! partial whose `#/components/schemas/<name>` reference names a
+//! schema that is not generated is rejected with
+//! [`Error::UnresolvedPartialSchemaRefs`] rather than shipping a
+//! dangling reference.
+//!
 //! Both paths funnel through the same boundary conversion
 //! ([`crate::components_from_schemas`]) so the resulting
 //! `components.schemas` map is identical for the same input.
@@ -33,6 +40,7 @@ use frieze_model::{Error, Schemas};
 use frieze_openapi::{Components, Document, Info, Version};
 
 use crate::boundary::components_from_schemas;
+use crate::schema_refs::unresolved_schema_refs;
 
 /// Merges `schemas` into `partial.components.schemas` and returns the
 /// resulting complete OAS document.
@@ -42,6 +50,17 @@ use crate::boundary::components_from_schemas;
 /// Rust types collected via `frieze::SchemasBuilder`. If
 /// `partial.components.schemas` is non-empty, returns
 /// [`Error::PartialAlreadyHasSchemas`].
+///
+/// Every `$ref` of the form `#/components/schemas/<name>` anywhere in
+/// `partial` — under `paths`, in a component map other than `schemas`,
+/// in a vendor extension, ... — must name a key of the composed
+/// `components.schemas`. Otherwise `compose` produces no document and
+/// returns [`Error::UnresolvedPartialSchemaRefs`], listing every
+/// unresolved reference in document order with its location as a JSON
+/// Pointer. `<name>` is the first pointer segment after the prefix,
+/// with the `~1` / `~0` escapes decoded before the lookup. Other
+/// `$ref`s (`#/components/responses/...` and other local references,
+/// external files, URLs) are not checked.
 ///
 /// Other parts of `partial` (`info`, `paths`, `servers`, `tags`, vendor
 /// extensions, ...) are preserved verbatim — `compose` writes only the
@@ -74,8 +93,11 @@ pub fn compose(partial: Document, schemas: Schemas) -> Result<Document, Error> {
 /// The same precondition as [`compose`] applies: `partial` must not
 /// already contain entries under `components.schemas`
 /// ([`Error::PartialAlreadyHasSchemas`] otherwise), and everything
-/// else in `partial` is preserved verbatim. Only the `schemas` map of
-/// `components` is consumed; a `Components` produced by
+/// else in `partial` is preserved verbatim. The partial's
+/// `#/components/schemas/<name>` references are checked against the
+/// composed map as in [`compose`]
+/// ([`Error::UnresolvedPartialSchemaRefs`] otherwise). Only the
+/// `schemas` map of `components` is consumed; a `Components` produced by
 /// [`crate::components_from_schemas`] (or parsed back from its
 /// canonical dump) carries nothing else.
 pub fn compose_components(
@@ -89,6 +111,10 @@ pub fn compose_components(
         });
     }
     slot.schemas = components.schemas;
+    let refs = unresolved_schema_refs(&partial);
+    if !refs.is_empty() {
+        return Err(Error::UnresolvedPartialSchemaRefs { refs });
+    }
     Ok(partial)
 }
 

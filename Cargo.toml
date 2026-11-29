@@ -36,6 +36,7 @@ exclude = [
     "crates/apps/frieze-cli/tests/fixtures/mixed-formats",
     "crates/apps/frieze-cli/tests/fixtures/feature-gated",
     "crates/apps/frieze-cli/tests/fixtures/version-mismatch",
+    "crates/apps/frieze-cli/tests/fixtures/unresolved-ref",
     "crates/apps/frieze-cli/tests/fixtures/version-skew",
     "crates/apps/frieze-cli/tests/fixtures/vendored-frieze",
     "crates/apps/frieze-cli/tests/fixtures/unknown-key",

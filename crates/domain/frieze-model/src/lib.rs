@@ -77,6 +77,9 @@ pub use schema_name::SchemaName;
 mod error;
 pub use error::Error;
 
+mod unresolved_schema_ref;
+pub use unresolved_schema_ref::UnresolvedSchemaRef;
+
 mod config_error;
 pub use config_error::ConfigError;
 
