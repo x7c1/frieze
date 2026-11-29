@@ -99,7 +99,7 @@ the CLI fixtures' content.
 
 ### Before merge (verified outside the check command)
 
-- [ ] `README.md` § Getting started reads as a complete first walk-through
+- [x] `README.md` § Getting started reads as a complete first walk-through
       for someone who has never seen frieze: derive, write the partial,
       declare the output, generate — needs a person: whether the
       explanation reads right is the maintainer's judgement.
