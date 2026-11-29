@@ -17,6 +17,10 @@
 //!   serialization produce in-process for the same partial and the
 //!   same types.
 //!
+//! A partial whose `$ref` names a schema the crate does not generate
+//! (`unresolved-ref`) fails at composition, after a real build, in
+//! both write and check mode.
+//!
 //! Configuration mistakes (an unknown key, an unsupported output
 //! extension, an `oas-version` mismatch, a frieze version requirement
 //! the CLI cannot match, a frieze path dependency outside a checkout)
@@ -493,6 +497,43 @@ fn an_oas_version_mismatch_is_a_curated_error_without_a_build() {
         );
     }
     assert!(!output_file.exists());
+}
+
+#[test]
+fn an_unresolved_partial_ref_fails_generate_and_check() {
+    let _guard = E2E_LOCK
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    // The partial's `$ref` misspells the one generated schema, so the
+    // run fails at composition, after the schemas are collected.
+    let fixture = fixture_dir("unresolved-ref");
+    let output_file = fixture.join("generated/openapi.yaml");
+    let _ = std::fs::remove_file(&output_file);
+
+    for args in [&[][..], &["--check"][..]] {
+        let output = run_generate_args("unresolved-ref", args);
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(
+            !output.status.success(),
+            "generate {args:?} must fail on the unresolved ref"
+        );
+        // The message names the output, the partial's path, the
+        // reference with its location, and the likely intended name.
+        for needle in [
+            "output `default`",
+            "openapi/partial.yaml",
+            "1 unresolved `#/components/schemas/` reference(s)",
+            "`$ref: '#/components/schemas/Bok'` at \
+             `/paths/~1books/get/responses/200/content/application~1json/schema/$ref`",
+            "did you mean `Book`?",
+        ] {
+            assert!(
+                stderr.contains(needle),
+                "generate {args:?}: stderr should contain {needle:?}, got:\n{stderr}"
+            );
+        }
+        assert!(!output_file.exists(), "no output may be written");
+    }
 }
 
 #[test]

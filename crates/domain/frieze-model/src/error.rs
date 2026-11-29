@@ -3,6 +3,7 @@
 use thiserror::Error;
 
 use crate::schema_name::SchemaName;
+use crate::unresolved_schema_ref::UnresolvedSchemaRef;
 
 /// Errors that can occur while constructing domain types or while collecting
 /// schemas into [`crate::Schemas`].
@@ -160,6 +161,27 @@ pub enum Error {
          OAS document."
     )]
     PartialAlreadyHasSchemas { count: usize },
+    /// The partial OAS document handed to `compose` carries `$ref`s of
+    /// the form `#/components/schemas/<name>` whose `<name>` is not a
+    /// key of the composed `components.schemas` map — the reference
+    /// would dangle in the generated document.
+    ///
+    /// `refs` lists every unresolved reference of the partial, not just
+    /// the first, in document order (the order the composed document
+    /// would list them in), each with its location as a JSON Pointer.
+    /// It is never empty.
+    ///
+    /// Recovery: correct each reference to the name of a generated
+    /// schema, or add the Rust type it should point at (with
+    /// `#[derive(Schema)]`, registered with the builder).
+    #[error(
+        "partial OAS document has {} unresolved `#/components/schemas/` \
+         reference(s); each must name a schema generated from the Rust \
+         types:{}",
+        refs.len(),
+        render_unresolved_refs(refs)
+    )]
+    UnresolvedPartialSchemaRefs { refs: Vec<UnresolvedSchemaRef> },
     /// The OpenAPI document's `openapi` field is absent or empty.
     ///
     /// The OAS version is required input for document composition —
@@ -182,4 +204,10 @@ pub enum Error {
     /// serialization dispatches on it.
     #[error("Unsupported OAS version: '{got}'. Supported: 3.0.x, 3.1.x")]
     UnsupportedOpenApiVersion { got: String },
+}
+
+/// Renders the list of an [`Error::UnresolvedPartialSchemaRefs`], one
+/// reference per indented line.
+fn render_unresolved_refs(refs: &[UnresolvedSchemaRef]) -> String {
+    refs.iter().map(|r| format!("\n  - {r}")).collect()
 }

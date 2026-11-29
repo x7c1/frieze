@@ -1,0 +1,13 @@
+openapi: 3.0.3
+info:
+  title: Unresolved Ref API
+  version: 0.1.0
+paths:
+  /books:
+    get:
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Bok"

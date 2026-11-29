@@ -94,6 +94,16 @@ a committed document is out of date — see
   `"3.1"`) as a consistency check: a partial outside that major.minor
   line fails the run with a clear error before anything is built or
   written.
+- **Unresolved schema references are errors.** Every
+  `$ref: "#/components/schemas/<name>"` in a partial must name a
+  schema generated from your crate. A misspelled or missing name fails
+  the run — in write and `--check` mode alike — with an error naming
+  the output, the partial's path, and each unresolved reference with
+  its JSON Pointer location in the partial, and no output is written.
+  Other `$ref`s (`#/components/responses/...` and other component
+  maps, external files, URLs) are not checked. The rule is the
+  library's; see
+  [Composing with a hand-written document](../library/README.md#composing-with-a-hand-written-document).
 - **Unknown keys are errors.** Any key the frieze tables do not define
   is rejected — with a "did you mean ...?" suggestion when it looks
   like a typo — rather than silently ignored.

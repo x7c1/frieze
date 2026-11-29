@@ -78,6 +78,31 @@ let document = frieze_usecase::compose(partial, schemas)?;
 `components.schemas`: the Rust types collected by `SchemasBuilder` are
 the single source of truth for that slot.
 
+`compose` also rejects a partial whose `$ref`s into
+`components.schemas` are unresolved. Every `$ref` of the form
+`#/components/schemas/<name>`, wherever it appears in the partial
+(`paths`, component maps other than `schemas`, vendor extensions, ...),
+must name a schema in the composed `components.schemas`; otherwise
+`compose` produces no document and returns
+`frieze_model::Error::UnresolvedPartialSchemaRefs`. The error lists
+every unresolved reference — not just the first — in document order,
+each with its location in the partial as a JSON Pointer, and suggests
+the closest generated name when one is a plausible typo:
+
+```text
+partial OAS document has 1 unresolved `#/components/schemas/` reference(s); each must name a schema generated from the Rust types:
+  - `$ref: '#/components/schemas/Bok'` at `/paths/~1books/get/responses/200/content/application~1json/schema/$ref`: no schema `Bok` is generated (did you mean `Book`?)
+```
+
+`<name>` is the first pointer segment after `#/components/schemas/`,
+with the JSON Pointer escapes `~1` (`/`) and `~0` (`~`) decoded before
+the lookup. Other `$ref`s are not checked: references into component
+maps the partial owns (`#/components/responses/...`,
+`#/components/parameters/...`), into other local parts of the
+document, to external files, and to URLs pass through untouched.
+`compose_components` applies the same check against the components it
+is given.
+
 ## Doc comments and wire names
 
 A `///` doc comment on the struct or on any field becomes the OAS
