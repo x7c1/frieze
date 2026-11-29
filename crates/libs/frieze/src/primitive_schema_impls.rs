@@ -1,7 +1,8 @@
-//! [`Schema`] / [`Register`] implementations for primitive scalar types
-//! (`i32`, `i64`, `u32`, `u64`, `f32`, `f64`, `bool`, `String`).
+//! [`Schema`](crate::Schema) / [`Register`](crate::Register)
+//! implementations for leaf scalar types.
 //!
-//! Primitive scalars implement [`Schema`] and [`Register`] so they can
+//! Primitive scalars implement [`Schema`](crate::Schema) and
+//! [`Register`](crate::Register) so they can
 //! appear as generic arguments — `Box<i64>`, `Page<String>`, etc. — and
 //! let generic derive output keep uniform trait bounds across struct,
 //! enum, and primitive arguments.
@@ -25,59 +26,35 @@
 //! | `bool` | `Boolean` |
 //! | `String` | `String` |
 //!
-//! Optional features add further leaf scalars to that table — not Rust
-//! primitives, but types that behave like one here:
-//!
-//! | Rust                            | name       | feature    |
-//! |---------------------------------|------------|------------|
-//! | `uuid::Uuid`                    | `Uuid`     | `uuid1`    |
-//! | `chrono::DateTime<Utc>`         | `DateTime` | `chrono04` |
-//! | `chrono::DateTime<FixedOffset>` | `DateTime` | `chrono04` |
-//! | `chrono::DateTime<Local>`       | `DateTime` | `chrono04` |
-//! | `chrono::NaiveDate`             | `Date`     | `chrono04` |
+//! Each family of types lives in a child module: the Rust primitives in
+//! [`rust_primitives`], and the leaf scalars that optional features add
+//! (not Rust primitives, but types that behave like one here) in `uuid`
+//! (`uuid1`) and `chrono` (`chrono04`). Each feature-gated module carries
+//! the table of the names it uses.
 //!
 //! Only the impls are feature-gated — the matching leaf variants and
 //! their reserved names live unconditionally in `frieze-model`.
 //!
-//! `chrono::DateTime<Tz>` gets those three impls and no more, even
-//! though chrono can *serialize* every `Tz`. RFC 3339 carries a numeric
-//! offset and no zone name, so `Utc`, `FixedOffset` and `Local` are
-//! exactly the time zones chrono implements `Deserialize` for; pinning
-//! the impl set to them makes "has a frieze schema" coincide with
-//! "round-trips the wire". A field typed with any other `Tz`
-//! (`chrono_tz::Tz`, say) fails at derive time with the ordinary
-//! missing-`Schema` trait-bound error, exactly like every other
-//! unsupported type, instead of obtaining a schema that the struct's own
-//! `#[derive(Deserialize)]` cannot honour.
-//!
-//! `chrono::NaiveDateTime` is deliberately absent: it carries no UTC
-//! offset, so serde writes it as a naive `2015-09-18T23:56:04` rather
-//! than an RFC 3339 `date-time`, and declaring `format: date-time` for
-//! it would break the rule that the declared format matches the wire
-//! shape.
-
-use frieze_model::{PropertyType, Schema as ModelSchema};
-
-use crate::register::Register;
-use crate::schema::Schema;
-use crate::schemas_builder::SchemasBuilder;
+//! Every family implements its types through `impl_primitive_schema!`,
+//! which spells out every path it uses so that it expands the same way
+//! in each child module.
 
 const PRIMITIVE_SCALAR_INVARIANT_MSG: &str =
     "frieze: primitive scalar satisfies the leaf-PropertyType invariant by construction";
 
 macro_rules! impl_primitive_schema {
     ($ty:ty, $name:literal, $variant:ident) => {
-        impl Schema for $ty {
+        impl $crate::schema::Schema for $ty {
             fn name() -> ::std::string::String {
                 ::std::string::String::from($name)
             }
-            fn schema() -> ModelSchema {
-                ModelSchema::new_scalar(PropertyType::$variant)
-                    .expect(PRIMITIVE_SCALAR_INVARIANT_MSG)
+            fn schema() -> ::frieze_model::Schema {
+                ::frieze_model::Schema::new_scalar(::frieze_model::PropertyType::$variant)
+                    .expect($crate::primitive_schema_impls::PRIMITIVE_SCALAR_INVARIANT_MSG)
             }
         }
-        impl Register for $ty {
-            fn register_into(_builder: &mut SchemasBuilder) {
+        impl $crate::register::Register for $ty {
+            fn register_into(_builder: &mut $crate::schemas_builder::SchemasBuilder) {
                 // Primitive scalars are inlined at the boundary
                 // conversion and never registered as standalone
                 // entries under `#/components/schemas`. The override
@@ -90,159 +67,12 @@ macro_rules! impl_primitive_schema {
     };
 }
 
-impl_primitive_schema!(i32, "Int32", Int32);
-impl_primitive_schema!(i64, "Int64", Int64);
-impl_primitive_schema!(u32, "UInt32", UInt32);
-impl_primitive_schema!(u64, "UInt64", UInt64);
-impl_primitive_schema!(f32, "Float", Float);
-impl_primitive_schema!(f64, "Double", Double);
-impl_primitive_schema!(bool, "Boolean", Boolean);
-impl_primitive_schema!(String, "String", String);
+// The macro is textually scoped, so the child modules must be declared
+// after it.
+mod rust_primitives;
 
 #[cfg(feature = "uuid1")]
-impl_primitive_schema!(uuid::Uuid, "Uuid", Uuid);
+mod uuid;
 
 #[cfg(feature = "chrono04")]
-impl_primitive_schema!(chrono::NaiveDate, "Date", Date);
-
-// One impl per time zone rather than a single impl generic over `Tz`;
-// the module doc explains why the set is pinned to the three time zones
-// chrono can deserialize.
-//
-// All three share the schema name `"DateTime"` instead of composing the
-// type argument the way generic user structs do (`Container<i64>` →
-// `Int64_Container`). That is what makes them usable as fields: the
-// derive emits `Reference(<DateTime<Utc> as Schema>::name())`, and only
-// the bare name `DateTime` is inlined as the leaf scalar by the
-// boundary. A per-`Tz` name would be wrong on the wire as well, since
-// all three describe the same `{type: string, format: date-time}`
-// shape.
-#[cfg(feature = "chrono04")]
-impl_primitive_schema!(chrono::DateTime<chrono::Utc>, "DateTime", DateTime);
-#[cfg(feature = "chrono04")]
-impl_primitive_schema!(chrono::DateTime<chrono::FixedOffset>, "DateTime", DateTime);
-#[cfg(feature = "chrono04")]
-impl_primitive_schema!(chrono::DateTime<chrono::Local>, "DateTime", DateTime);
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use frieze_model::ScalarSchema;
-
-    #[test]
-    fn i32_name_is_int32() {
-        assert_eq!(<i32 as Schema>::name(), "Int32");
-    }
-
-    #[test]
-    fn i64_name_is_int64() {
-        assert_eq!(<i64 as Schema>::name(), "Int64");
-    }
-
-    #[test]
-    fn u32_name_is_uint32() {
-        assert_eq!(<u32 as Schema>::name(), "UInt32");
-    }
-
-    #[test]
-    fn u64_name_is_uint64() {
-        assert_eq!(<u64 as Schema>::name(), "UInt64");
-    }
-
-    #[test]
-    fn f32_name_is_float() {
-        assert_eq!(<f32 as Schema>::name(), "Float");
-    }
-
-    #[test]
-    fn f64_name_is_double() {
-        assert_eq!(<f64 as Schema>::name(), "Double");
-    }
-
-    #[test]
-    fn bool_name_is_boolean() {
-        assert_eq!(<bool as Schema>::name(), "Boolean");
-    }
-
-    #[test]
-    fn string_name_is_string() {
-        assert_eq!(<String as Schema>::name(), "String");
-    }
-
-    #[test]
-    fn i64_schema_is_scalar_int64() {
-        let schema = <i64 as Schema>::schema();
-        let expected = ModelSchema::Scalar(ScalarSchema::new(PropertyType::Int64).unwrap());
-        assert_eq!(schema, expected);
-    }
-
-    #[test]
-    fn string_schema_is_scalar_string() {
-        let schema = <String as Schema>::schema();
-        let expected = ModelSchema::Scalar(ScalarSchema::new(PropertyType::String).unwrap());
-        assert_eq!(schema, expected);
-    }
-
-    #[cfg(feature = "uuid1")]
-    #[test]
-    fn uuid_name_is_uuid() {
-        assert_eq!(<uuid::Uuid as Schema>::name(), "Uuid");
-    }
-
-    #[cfg(feature = "uuid1")]
-    #[test]
-    fn uuid_schema_is_scalar_uuid() {
-        let schema = <uuid::Uuid as Schema>::schema();
-        let expected = ModelSchema::Scalar(ScalarSchema::new(PropertyType::Uuid).unwrap());
-        assert_eq!(schema, expected);
-    }
-
-    #[cfg(feature = "chrono04")]
-    #[test]
-    fn date_time_name_is_date_time_for_every_supported_time_zone() {
-        assert_eq!(
-            <chrono::DateTime<chrono::Utc> as Schema>::name(),
-            "DateTime"
-        );
-        assert_eq!(
-            <chrono::DateTime<chrono::FixedOffset> as Schema>::name(),
-            "DateTime"
-        );
-        assert_eq!(
-            <chrono::DateTime<chrono::Local> as Schema>::name(),
-            "DateTime"
-        );
-    }
-
-    #[cfg(feature = "chrono04")]
-    #[test]
-    fn date_time_schema_is_scalar_date_time_for_every_supported_time_zone() {
-        let expected = ModelSchema::Scalar(ScalarSchema::new(PropertyType::DateTime).unwrap());
-        assert_eq!(
-            <chrono::DateTime<chrono::Utc> as Schema>::schema(),
-            expected
-        );
-        assert_eq!(
-            <chrono::DateTime<chrono::FixedOffset> as Schema>::schema(),
-            expected
-        );
-        assert_eq!(
-            <chrono::DateTime<chrono::Local> as Schema>::schema(),
-            expected
-        );
-    }
-
-    #[cfg(feature = "chrono04")]
-    #[test]
-    fn naive_date_name_is_date() {
-        assert_eq!(<chrono::NaiveDate as Schema>::name(), "Date");
-    }
-
-    #[cfg(feature = "chrono04")]
-    #[test]
-    fn naive_date_schema_is_scalar_date() {
-        let schema = <chrono::NaiveDate as Schema>::schema();
-        let expected = ModelSchema::Scalar(ScalarSchema::new(PropertyType::Date).unwrap());
-        assert_eq!(schema, expected);
-    }
-}
+mod chrono;
