@@ -30,6 +30,8 @@ pub use boundary::components_from_schemas;
 mod compose;
 pub use compose::{compose, compose_components, from_schemas};
 
+mod schema_refs;
+
 pub mod gateway;
 pub use gateway::{
     CheckOutcome, MetadataSource, OutputSink, PackageResolver, PartialSource, SchemasCollector,

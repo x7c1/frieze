@@ -70,7 +70,8 @@ pub struct Author {
 
 **2. Write the partial** — the hand-written half, with no
 `components.schemas` (the Rust types own that slot). It refers to the
-generated schemas by name, through `$ref`:
+generated schemas by name, through `$ref` (a name that matches no
+generated schema is an unresolved reference, and fails the run):
 
 ```yaml
 # openapi/partial.yaml

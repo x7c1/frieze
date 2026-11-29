@@ -40,8 +40,8 @@ pub type Result<T> = std::result::Result<T, Error>;
 #[derive(Debug, Error)]
 pub enum Error {
     /// A schema-domain failure from `frieze-model` (schema validation,
-    /// composition preconditions such as a partial document that
-    /// already contains schemas, ...).
+    /// ...). A composition failure inside the generate flow is reported
+    /// as [`Error::Compose`] instead, which names the output.
     #[error(transparent)]
     Model(#[from] frieze_model::Error),
     /// A generation-configuration construction failure from
@@ -81,6 +81,24 @@ pub enum Error {
         partial_version: String,
         /// The major.minor line the metadata pins.
         expected: OasVersionCheck,
+    },
+    /// Composing the generated schemas into an output's partial
+    /// document failed — the partial already carries
+    /// `components.schemas`, or it holds `$ref`s into
+    /// `components.schemas` that name no generated schema
+    /// ([`frieze_model::Error::UnresolvedPartialSchemaRefs`]).
+    ///
+    /// Raised by the generate flow, which knows the output and the
+    /// partial's path; [`crate::compose`] called directly returns the
+    /// bare [`frieze_model::Error`] instead.
+    #[error("output `{output}`: cannot compose the partial document `{partial}`: {cause}")]
+    Compose {
+        /// The output whose partial failed to compose.
+        output: OutputName,
+        /// The partial document that was composed.
+        partial: PartialFilePath,
+        /// The composition failure, boxed to keep this enum small.
+        cause: Box<frieze_model::Error>,
     },
     /// The package's `Cargo.toml` has no `[package.metadata.frieze]`
     /// section.

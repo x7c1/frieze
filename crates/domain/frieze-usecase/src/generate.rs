@@ -133,7 +133,9 @@ where
     /// metadata's optional `oas-version` declaration — *before* the
     /// schema collection: an unreadable or inconsistent partial fails
     /// the run without paying for a build, and before any output file
-    /// is touched.
+    /// is touched. Every selected partial is likewise composed before
+    /// the first output is written, so a partial that fails to compose
+    /// ([`Error::Compose`]) leaves every output file untouched.
     ///
     /// In [`GenerateMode::Check`] no output file is written: each
     /// composed document is compared against the file at its output
@@ -153,10 +155,20 @@ where
             })
             .collect::<Result<Vec<_>>>()?;
         let components = self.schemas.collect(&root, &metadata)?;
+        let composed = selected
+            .iter()
+            .zip(partials)
+            .map(|(config, partial)| {
+                compose_components(partial, components.clone()).map_err(|cause| Error::Compose {
+                    output: config.name().clone(),
+                    partial: config.partial().clone(),
+                    cause: Box::new(cause),
+                })
+            })
+            .collect::<Result<Vec<_>>>()?;
         let mut records = Vec::new();
         let mut outcomes = Vec::new();
-        for (config, partial) in selected.iter().zip(partials) {
-            let complete = compose_components(partial, components.clone())?;
+        for (config, complete) in selected.iter().zip(composed) {
             match params.mode {
                 GenerateMode::Write => {
                     self.outputs
@@ -318,15 +330,28 @@ mod tests {
         }
     }
 
-    struct FakePartialSource;
+    /// Serves an empty OAS 3.0 partial for every path, except that the
+    /// partial whose path ends with `unresolved_ref_in` carries a
+    /// `$ref` to a schema that is not generated.
+    #[derive(Default)]
+    struct FakePartialSource {
+        unresolved_ref_in: Option<&'static str>,
+    }
 
     impl PartialSource for FakePartialSource {
-        fn load(&self, _path: &PartialFilePath) -> Result<Document> {
-            Ok(Document::from_components(
-                Info::default(),
-                Components::default(),
-                Version::V3_0,
-            ))
+        fn load(&self, path: &PartialFilePath) -> Result<Document> {
+            let mut document =
+                Document::from_components(Info::default(), Components::default(), Version::V3_0);
+            if self
+                .unresolved_ref_in
+                .is_some_and(|suffix| path.as_path().ends_with(suffix))
+            {
+                document.extensions.insert(
+                    "x-missing".to_string(),
+                    serde_json::json!({ "$ref": "#/components/schemas/Missing" }),
+                );
+            }
+            Ok(document)
         }
     }
 
@@ -407,7 +432,7 @@ mod tests {
                 components: one_schema_components(),
                 calls: RefCell::new(0),
             },
-            FakePartialSource,
+            FakePartialSource::default(),
             RecordingSink::default(),
         )
     }
@@ -654,5 +679,39 @@ mod tests {
         assert_eq!(outcomes.len(), 1);
         assert_eq!(outcomes[0].name.as_str(), "public");
         assert!(outcomes[0].is_up_to_date());
+    }
+
+    #[test]
+    fn a_partial_that_fails_to_compose_leaves_every_output_untouched() {
+        // The second output's partial carries an unresolved schema
+        // ref: the first output, which composes, must not be written
+        // either.
+        let fixture = fixture();
+        let mut interactor = interactor(&fixture);
+        interactor.partials.unresolved_ref_in = Some("internal-partial.yaml");
+        let params = GenerateOasParams {
+            package: None,
+            filter: None,
+            mode: GenerateMode::Write,
+        };
+
+        let result = interactor.run(&params);
+
+        match &result {
+            Err(Error::Compose {
+                output,
+                partial,
+                cause,
+            }) => {
+                assert_eq!(output.as_str(), "internal");
+                assert!(partial.as_path().ends_with("internal-partial.yaml"));
+                assert!(matches!(
+                    **cause,
+                    frieze_model::Error::UnresolvedPartialSchemaRefs { .. }
+                ));
+            }
+            other => panic!("expected Error::Compose, got {other:?}"),
+        }
+        assert!(interactor.outputs.persisted.borrow().is_empty());
     }
 }

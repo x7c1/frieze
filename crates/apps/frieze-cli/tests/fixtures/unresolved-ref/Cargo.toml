@@ -1,0 +1,20 @@
+# End-to-end fixture: the partial's `$ref` names a schema the crate
+# does not generate (`Bok` for `Book`), so composing it fails after
+# the schemas are collected and no output is written.
+[package]
+name = "unresolved-ref"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+frieze = { path = "../../../../../libs/frieze" }
+
+[[package.metadata.frieze.outputs]]
+name    = "default"
+partial = "openapi/partial.yaml"
+output  = "generated/openapi.yaml"
+
+# This fixture is its own workspace root: without this table, cargo
+# attaches the package to the enclosing repository workspace.
+[workspace]
