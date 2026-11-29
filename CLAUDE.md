@@ -34,14 +34,15 @@ the full matrix locally before opening a PR.
 ### End-to-end tests
 
 `cargo test --workspace` includes the end-to-end tests in
-`crates/apps/frieze-cli/tests/generate.rs`, which run the real
+`crates/apps/frieze-cli/tests/generate/`, which run the real
 `cargo-frieze` binary against the fixtures under
 `crates/apps/frieze-cli/tests/fixtures/` and therefore invoke real
 nested cargo builds (the first run is cold, tens of seconds; reruns
 hit the incremental cache). The details — what the fixtures pin, the
 build lock, per-fixture build directories, and how fixture packages
-join this workspace — live in that file's module doc comment and the
-workspace note in the root `Cargo.toml`. Run them alone with
+join this workspace — live in the module doc comments of that
+target's `main.rs` and its per-group modules, and the workspace note
+in the root `Cargo.toml`. Run them alone with
 `cargo test -p frieze-cli --test generate`.
 
 ## Branch and PR conventions

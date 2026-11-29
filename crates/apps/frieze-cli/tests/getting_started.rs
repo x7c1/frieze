@@ -7,9 +7,9 @@
 //! `# openapi/partial.yaml`, ...) relative to `examples/basic/`, and
 //! the rest of the block must appear in that file as-is. The example
 //! itself is kept honest by the `--check` end-to-end test in
-//! `generate.rs`, so together the two tests pin the README to what the
-//! CLI actually builds. `console` blocks show commands, not files, and
-//! are exempt.
+//! `generate/generation.rs`, so together the two tests pin the README
+//! to what the CLI actually builds. `console` blocks show commands, not
+//! files, and are exempt.
 
 use std::path::{Path, PathBuf};
 
