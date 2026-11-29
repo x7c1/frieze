@@ -5,7 +5,7 @@ and checked afterwards.
 
 ## Version policy: one version, released in lockstep
 
-Every crate in this workspace shares the single version declared under
+Every crate under `crates/` shares the single version declared under
 `[workspace.package]` in the root `Cargo.toml`, and **every release
 ships all nine crates together at that version**. This is not just a
 convention — the CLI depends on it:
@@ -129,7 +129,7 @@ resolves against the checkout:
 
 ### After the first release only
 
-The README's Status section and [`docs/cli/README.md`](docs/cli/README.md) carry
+The README's Status and Getting started sections and [`docs/cli/README.md`](docs/cli/README.md) carry
 "until the crates are published on crates.io" caveats (install from a
 checkout, path dependencies). Remove them once the first publish has
 actually happened.

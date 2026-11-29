@@ -164,6 +164,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "frieze-example-basic"
+version = "0.1.0"
+dependencies = [
+ "frieze",
+]
+
+[[package]]
 name = "frieze-fs"
 version = "0.1.0"
 dependencies = [

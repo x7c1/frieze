@@ -10,6 +10,11 @@ members = [
     "crates/libs/frieze-macros",
     "crates/libs/frieze-wire",
     "crates/libs/frieze",
+    # The reference example (`publish = false`): a member so the
+    # workspace-wide fmt / build / clippy / test matrix keeps it
+    # compiling, and the end-to-end tests run `cargo frieze generate
+    # --check` against its committed document from inside it.
+    "examples/basic",
 ]
 # The end-to-end fixture packages the CLI is run against fall in two
 # groups:
@@ -41,7 +46,7 @@ exclude = [
     "crates/apps/frieze-cli/tests/fixtures/workspace-unknown-key",
 ]
 
-# Shared crates.io metadata: every crate in this workspace is
+# Shared crates.io metadata: every crate under `crates/` is
 # published, ships the same version (see RELEASING.md), and inherits
 # the repository README as its crates.io landing page.
 [workspace.package]

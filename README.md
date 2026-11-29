@@ -37,35 +37,128 @@ install the CLI with `cargo install --path crates/apps/frieze-cli`.
 
 ## Getting started
 
-```rust
-use frieze::{Schema, SchemasBuilder};
-use frieze_openapi::{Info, Version};
+frieze splits an OpenAPI document into two halves: the schemas, derived
+from your Rust types, and everything else (`info`, `paths`, ...),
+written by hand as a *partial* document. `cargo frieze generate`
+composes the two into one document. Every file shown below is an
+excerpt of the complete, buildable [`examples/basic/`](examples/basic/)
+package.
 
-/// A registered user of the system.
+**1. Derive the schemas.** Add `frieze` to `[dependencies]` (a path
+dependency for now — see [Status](#status)) and put `#[derive(Schema)]`
+on the types to expose:
+
+```rust
+// src/lib.rs
+use frieze::Schema;
+
+/// A book in the catalog.
 #[derive(Schema)]
-struct User {
-    /// The user's id.
-    id: i64,
-    /// Short profile text — present but nullable, serde's default
-    /// reading of `Option<T>`.
-    bio: Option<String>,
+pub struct Book {
+    /// The catalog number.
+    pub id: i64,
+    pub title: String,
+    pub author: Author,
 }
 
-let schemas = SchemasBuilder::new()
-    .add::<User>()
-    .build()
-    .expect("schemas build should succeed");
-let document = frieze_usecase::from_schemas(
-    Info { title: "My API".into(), version: "1.0.0".into(), ..Default::default() },
-    schemas,
-    Version::V3_0,
-);
-println!("{}", frieze_openapi::to_yaml(&document));
+/// The person credited with writing a book.
+#[derive(Schema)]
+pub struct Author {
+    pub name: String,
+}
 ```
 
-The same pipeline is available with no generation code at all:
-`cargo frieze generate` builds the declared documents straight from
-`Cargo.toml` metadata — see [`docs/cli/`](docs/cli/README.md).
+**2. Write the partial** — the hand-written half, with no
+`components.schemas` (the Rust types own that slot). It refers to the
+generated schemas by name, through `$ref`:
+
+```yaml
+# openapi/partial.yaml
+openapi: 3.0.3
+info:
+  title: Bookshelf API
+  version: 0.1.0
+paths:
+  /books/{id}:
+    get:
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        "200":
+          description: The book with the given catalog number.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Book"
+```
+
+**3. Declare the output** in the package's `Cargo.toml`, naming the
+partial to read and the document to write:
+
+```toml
+# Cargo.toml
+[[package.metadata.frieze.outputs]]
+name    = "default"
+partial = "openapi/partial.yaml"
+output  = "generated/openapi.yaml"
+```
+
+**4. Generate.** Install the CLI (see [Status](#status)) and run it
+from the package directory:
+
+```console
+$ cargo frieze generate
+generated → generated/openapi.yaml
+```
+
+The written document is the partial with the derived schemas filled in
+under `components.schemas`. No list of types is needed: every
+`#[derive(Schema)]` type is collected, the `///` doc comments become
+`description`s, and the `author` field refers to the `Author` schema
+through a `$ref`:
+
+```yaml
+# generated/openapi.yaml
+components:
+  schemas:
+    Author:
+      type: object
+      description: The person credited with writing a book.
+      required:
+      - name
+      properties:
+        name:
+          type: string
+    Book:
+      type: object
+      description: A book in the catalog.
+      required:
+      - id
+      - title
+      - author
+      properties:
+        id:
+          type: integer
+          description: The catalog number.
+          format: int64
+        title:
+          type: string
+        author:
+          $ref: '#/components/schemas/Author'
+```
+
+Commit the generated document and run `cargo frieze generate --check`
+in CI to fail the build whenever it is out of date. The CLI's
+configuration, workspace support, and `--check` are described in
+[`docs/cli/`](docs/cli/README.md). To compose in-process instead —
+from your own code, with no CLI — call `frieze_usecase::compose` on
+the parsed partial and the collected schemas; see
+[`docs/library/`](docs/library/README.md).
 
 ## Documentation
 

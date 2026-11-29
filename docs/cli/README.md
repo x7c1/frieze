@@ -20,10 +20,11 @@ $ cargo install frieze-cli
 > crates.io route below assumes published releases.
 
 **2. Derive the schemas.** Add `frieze` to `[dependencies]` and put
-`#[derive(Schema)]` on the types to expose, exactly as in
-[Getting started](../../README.md#getting-started). The installed CLI and
-the declared `frieze` dependency must agree on the version — see the
-version matching note below.
+`#[derive(Schema)]` on the types to expose, as in step 1 of
+[Getting started](../../README.md#getting-started) (the complete
+package is [`examples/basic/`](../../examples/basic/)). The installed
+CLI and the declared `frieze` dependency must agree on the version —
+see the version matching note below.
 
 **3. Write the partial document** — the hand-written half (`info`,
 `paths`, tags, vendor extensions) with **no** `components.schemas`
