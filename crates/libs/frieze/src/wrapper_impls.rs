@@ -140,8 +140,8 @@ mod tests {
     #[test]
     fn primitive_box_name_is_primitive_name() {
         // `i64` impl lives in the sibling `primitive_schema_impls`
-        // module; this exercises the blanket impl over a primitive
-        // inner.
+        // module (its `rust_primitives` child); this exercises the
+        // blanket impl over a primitive inner.
         assert_eq!(<Box<i64> as Schema>::name(), "Int64");
     }
 
