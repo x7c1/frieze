@@ -9,5 +9,5 @@
 # the diff: only the compiler's own rendering may change, never frieze's
 # messages, labels, notes, or spans.
 [toolchain]
-channel = "1.100.0"
+channel = "1.100.1"
 components = ["rustfmt", "clippy"]
