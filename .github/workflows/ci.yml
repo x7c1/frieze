@@ -1,17 +1,33 @@
 name: CI
 
+# `name: CI` is load-bearing: release.yml runs on the completion of the
+# workflow of this name on main.
+
 on:
   push:
-    branches:
-      - "**"
+    # Every branch but the release PR's. The GitHub App pushes the release
+    # branch (`release/...`) on every refresh, and the release PR's
+    # `pull_request` runs already judge it once it is marked ready for review;
+    # a push run there would test the same commit again, and release.yml only
+    # reacts to CI runs on main.
+    branches-ignore:
+      - "release/**"
   pull_request:
-    types: [opened, edited, synchronize, reopened]
+    # ready_for_review: marking the draft release PR ready runs every job on
+    # it (see `test`).
+    types: [opened, edited, synchronize, reopened, ready_for_review]
     branches:
       - main
 
 jobs:
   test:
     name: test
+    # The release PR opens as a draft on a `release/...` branch, and is not
+    # judged until someone marks it ready for review: that is the decision to
+    # release (RELEASING.md). Every job but `all-green` carries this
+    # condition; `all-green` accepts the skips, so it still passes on the
+    # draft.
+    if: ${{ !(github.event_name == 'pull_request' && github.event.pull_request.draft && startsWith(github.head_ref, 'release/')) }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -60,10 +76,19 @@ jobs:
         run: cargo test -p frieze --features uuid1
       - name: cargo test (chrono04)
         run: cargo test -p frieze --features chrono04
+      # The release PR's version writer (scripts/set-workspace-version.sh),
+      # against throwaway copies of the workspace. It runs cargo offline, so
+      # it comes after the steps above have fetched the dependencies.
+      - name: Test the version writer
+        run: bash scripts/tests/set-workspace-version.test.sh
 
+  # Conventional Commit PR titles. The release PR's title (`Release v1.2.3`)
+  # is not one; validate-release-pr.yml checks it instead, so this job skips
+  # every PR from a `release/...` branch, draft or not, which also covers the
+  # draft condition the other jobs carry.
   validate-title:
     name: validate-title
-    if: ${{ github.event_name == 'pull_request' }}
+    if: ${{ github.event_name == 'pull_request' && !startsWith(github.head_ref, 'release/') }}
     runs-on: ubuntu-latest
     permissions:
       pull-requests: read

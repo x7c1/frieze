@@ -1,7 +1,9 @@
 # Releasing
 
 How a frieze release is versioned, verified, published to crates.io,
-and checked afterwards.
+and checked afterwards. A release PR sets the version, and merging it
+tags the release and publishes the GitHub Release; a person then
+publishes the crates to crates.io from the tag.
 
 ## Version policy: one version, released in lockstep
 
@@ -50,15 +52,70 @@ the release order.
 
 ## Cutting a release
 
-1. **Bump the version** in the root `Cargo.toml`, in *two* places:
-   - `[workspace.package] version`
-   - the `version = "..."` of every internal crate entry under
-     `[workspace.dependencies]` (these become the version requirements
-     of the published manifests, so they must name the new version).
-2. **Run the verification matrix** (all thirteen commands must pass;
+Versioning, tagging and the GitHub Release go through the release PR
+flow of [colophon](https://github.com/x7c1/colophon)'s reusable
+workflows, with its `semver` scheme. Publishing to crates.io stays a
+manual step, taken from the tag afterwards (see
+[Publishing to crates.io](#publishing-to-cratesio)).
+
+### The release PR
+
+1. **It opens and refreshes itself.** Every push to `main`
+   (`.github/workflows/release-pr.yml`) opens, or refreshes, one PR
+   titled `Release vX.Y.Z`, labelled `release`, on a branch named
+   `release/...`. The branch is `main` plus one commit that sets the
+   new version; [`scripts/set-workspace-version.sh`](scripts/set-workspace-version.sh)
+   writes it into both places of the root `Cargo.toml`
+   (`[workspace.package] version` and the internal entries of
+   `[workspace.dependencies]`) and into `Cargo.lock`. The PR is opened
+   as a draft: an open release PR does not mean anyone has decided to
+   release. While it is a draft, CI skips its jobs (`all-green` passes
+   on the skips) and the `validate / release-pr` check passes without
+   judging it. A manual run of the Release PR workflow opens it without
+   waiting for the next push.
+2. **Choose the version.** The PR proposes the patch after the last
+   tag; with no tag yet, it proposes `v0.1.0`, the version the
+   workspace already carries, so the first release goes through this
+   same flow. To release a minor or major instead, edit the PR title
+   (`Release v0.1.3` → `Release v0.2.0`, or → `Release v1.0.0`); the
+   refresh that follows rewrites the version commit, and later
+   refreshes keep the title.
+3. **Write the summary** in the PR body, above the
+   `<!-- changelog:auto -->` marker, and delete the
+   `<!-- release-summary:todo -->` comment. The summary becomes the
+   body of the GitHub Release; the changelog below the marker is
+   regenerated on every refresh. A release announcement should remind
+   users to update the CLI and the library dependency together (see
+   [Version skew](#what-the-version-skew-check-means-for-users)).
+4. **Mark it ready for review** once you decide to release. That runs
+   CI and `validate / release-pr` (title and summary) on it. Any
+   refresh — a push to `main`, a title edit, a manual run — turns it
+   back into a draft, since what you decided on has changed: review the
+   new content and mark it ready again.
+5. **Squash-merge it.** When CI passes on the merge commit on `main`,
+   `.github/workflows/release.yml` tags that commit `vX.Y.Z` and
+   publishes the GitHub Release with the summary. The Release carries no
+   assets.
+
+### Publishing to crates.io
+
+Once the Release exists, a person publishes the crates from the tag:
+
+1. **Check out the tag** in a clean working tree:
+
+   ```console
+   git fetch --tags
+   git checkout vX.Y.Z
+   git status --short   # must print nothing
+   ```
+
+   `Cargo.toml` must carry the tag's version; `cargo publish` uploads
+   whatever version the manifests name.
+2. **Run the verification matrix** if wanted (CI already ran it on
+   the merge commit). All thirteen commands must pass;
    `cargo test --workspace` includes the end-to-end suite, and the
    `-p frieze --features uuid1` / `--features chrono04` runs are the
-   only ones that compile the `uuid::Uuid` and chrono impls):
+   only ones that compile the `uuid::Uuid` and chrono impls:
 
    ```console
    cargo fmt --all -- --check
@@ -83,15 +140,7 @@ the release order.
    cargo publish --dry-run --workspace
    ```
 
-4. **Land the bump on `main`** through the usual PR flow, then tag the
-   merged commit:
-
-   ```console
-   git tag vX.Y.Z
-   git push origin vX.Y.Z
-   ```
-
-5. **Publish.** On cargo ≥ 1.90 a single command publishes the whole
+4. **Publish.** On cargo ≥ 1.90 a single command publishes the whole
    workspace in dependency order:
 
    ```console
@@ -101,6 +150,41 @@ the release order.
    With an older cargo, publish per crate in the table order above
    (`cargo publish -p <crate>`), waiting for each crate to become
    available before publishing its dependents.
+
+### Setting the version by hand
+
+The version is never edited by hand for a release: the release PR's
+commit sets it. To see what that commit does, or to set a version
+locally, run the same script from the repository root:
+
+```console
+scripts/set-workspace-version.sh X.Y.Z
+```
+
+It rewrites `[workspace.package] version` and the `version` of every
+internal entry under `[workspace.dependencies]`, brings `Cargo.lock` in
+line, and fails unless `cargo metadata` then reads that version for
+every published crate. Its header says why nothing else (the fixture
+packages, the example) follows a release.
+`scripts/tests/set-workspace-version.test.sh` tests it against
+throwaway copies of the workspace.
+
+### Repository setup
+
+The flow relies on these settings of the repository:
+
+- **A GitHub App** that opens and refreshes the release PR, so that CI
+  and the validate check run on its pushes (pushes made with a
+  workflow's own token start no workflows). Its client ID is the
+  repository variable `RELEASE_APP_CLIENT_ID`, its private key the
+  secret `RELEASE_APP_PRIVATE_KEY`.
+- **Squash merge.** `release.yml` recognises a release by the squash
+  commit of the merged release PR on `main`.
+- **Required checks on `main`:** `all-green` (CI), and
+  `validate / release-pr`, which holds the release PR to its title and
+  summary rules once it is ready for review and passes on every other
+  PR. `validate / release-pr` is added to the `main` ruleset by hand
+  once the workflow exists on `main`.
 
 ## Post-publish verification
 

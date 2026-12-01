@@ -1,0 +1,49 @@
+name: Release
+
+# Tags `v<version>` and publishes the GitHub Release when CI passes on a main
+# commit that is the squash of a merged release PR. colophon's reusable
+# workflows decide the release (`plan`) and publish it (`publish`):
+#
+#   plan (colophon; read) → publish (colophon; contents: write, pull-requests: write)
+#
+# The Release carries no assets: frieze ships as crates, which a person
+# publishes to crates.io from the tag afterwards. See RELEASING.md.
+
+on:
+  workflow_run:
+    workflows: ["CI"]
+    types:
+      - completed
+    branches:
+      - main
+
+# Every job states what it needs.
+permissions: {}
+
+jobs:
+  # Whether the commit CI judged is the squash of a merged PR labelled
+  # `release`, and which version its title names. colophon considers only a
+  # green CI run started by a push to this repository's main, and plans the
+  # commit that run tested (`workflow_run.head_sha`), not the branch tip; it
+  # fails when the release PR carries no summary.
+  plan:
+    permissions:
+      contents: read
+      pull-requests: read
+    uses: x7c1/colophon/.github/workflows/release-plan.yml@a4d0af8d30a36d9978d393e28b540bdb3c641c6f # v0.3.0
+    with:
+      version-scheme: semver
+
+  # Tags the planned commit and publishes the Release with the summary written
+  # in the release PR, then points the release PR's compare link at the tag.
+  publish:
+    needs: plan
+    if: ${{ needs.plan.outputs.released == 'true' }}
+    permissions:
+      contents: write
+      pull-requests: write
+    uses: x7c1/colophon/.github/workflows/release-publish.yml@a4d0af8d30a36d9978d393e28b540bdb3c641c6f # v0.3.0
+    with:
+      tag: ${{ needs.plan.outputs.tag }}
+      sha: ${{ needs.plan.outputs.sha }}
+      pr-number: ${{ needs.plan.outputs.pr-number }}
