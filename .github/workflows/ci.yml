@@ -83,12 +83,15 @@ jobs:
         run: bash scripts/tests/set-workspace-version.test.sh
 
   # Conventional Commit PR titles. The release PR's title (`Release v1.2.3`)
-  # is not one; validate-release-pr.yml checks it instead, so this job skips
-  # every PR from a `release/...` branch, draft or not, which also covers the
-  # draft condition the other jobs carry.
+  # is not one; validate-release-pr.yml checks it instead, so this job skips a
+  # PR only when it is both from a `release/...` branch and titled
+  # `Release v...`, draft or not, which also covers the draft condition the
+  # other jobs carry. The branch alone is not enough: validate-release-pr
+  # passes any title not starting with `Release v`, so a PR from a
+  # `release/...` branch with another title would go unchecked.
   validate-title:
     name: validate-title
-    if: ${{ github.event_name == 'pull_request' && !startsWith(github.head_ref, 'release/') }}
+    if: ${{ github.event_name == 'pull_request' && !(startsWith(github.head_ref, 'release/') && startsWith(github.event.pull_request.title, 'Release v')) }}
     runs-on: ubuntu-latest
     permissions:
       pull-requests: read

@@ -98,8 +98,11 @@ CI (`.github/workflows/ci.yml`):
 - `validate-title` enforces Conventional Commit PR titles, which the
   release PR's title (`Release v0.1.0`) is not; the release PR's title is
   checked by `validate-release-pr` instead. Make `validate-title` skip PRs
-  whose branch starts with `release/` (draft or not), so `all-green`
-  (the required check, which accepts `skipped`) passes on the release PR.
+  whose branch starts with `release/` and whose title starts with
+  `Release v` (draft or not), so `all-green` (the required check, which
+  accepts `skipped`) passes on the release PR. The branch alone is not
+  enough: `validate-release-pr` passes any other title, so a PR from a
+  `release/` branch with an ordinary title must still be checked here.
 - `push` currently runs CI on every branch (`"**"`). Decide whether
   pushes to `release/**` branches (made by the App on every refresh)
   should run CI on push as well; `release.yml` only reacts to CI runs on
