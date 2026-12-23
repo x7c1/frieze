@@ -53,7 +53,7 @@ exclude = [
 [workspace.package]
 version = "0.1.0"
 edition = "2021"
-license = "GPL-3.0-or-later"
+license = "MIT OR Apache-2.0"
 repository = "https://github.com/x7c1/frieze"
 readme = "README.md"
 keywords = ["openapi", "swagger", "schema", "derive", "codegen"]
