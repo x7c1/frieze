@@ -1,7 +1,7 @@
 # frieze — agent operating rules
 
 `frieze` generates OpenAPI Schema Objects from Rust types via `proc-macros`.
-Published as `x7c1/frieze` on GitHub. License: GPL-3.0-or-later.
+Published as `x7c1/frieze` on GitHub. License: MIT OR Apache-2.0.
 
 This file is for AI agents working in this repository. End-user-facing
 specification lives in [`docs/`](docs/) and [`README.md`](README.md).
