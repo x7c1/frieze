@@ -14,11 +14,6 @@ makes it available as a `cargo frieze` subcommand:
 $ cargo install frieze-cli
 ```
 
-> Until the crates are published on crates.io, install from a checkout
-> instead (`cargo install --path crates/apps/frieze-cli`) and declare
-> `frieze` as a path dependency into that same checkout — the
-> crates.io route below assumes published releases.
-
 **2. Derive the schemas.** Add `frieze` to `[dependencies]` and put
 `#[derive(Schema)]` on the types to expose, as in step 1 of
 [Getting started](../../README.md#getting-started) (the complete
@@ -210,9 +205,6 @@ jobs:
       - run: cargo install frieze-cli
       - run: cargo frieze generate --check
 ```
-
-(Until the crates are published on crates.io, the install step must
-point at a checkout instead, as in step 1 above.)
 
 When the step fails, the fix is what the message says: run
 `cargo frieze generate` locally and commit the refreshed documents.
