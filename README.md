@@ -30,10 +30,8 @@ Generate OpenAPI documents from Rust types via `#[derive(Schema)]`.
 
 ## Status
 
-frieze is in early development: the public API may still shift, and
-the crates are not yet published on crates.io. Until then, depend on
-`frieze` via a path dependency into a checkout of this repository, and
-install the CLI with `cargo install --path crates/apps/frieze-cli`.
+frieze is in early development: the public API may still change before
+1.0.
 
 ## Getting started
 
@@ -44,9 +42,8 @@ composes the two into one document. Every file shown below is an
 excerpt of the complete, buildable [`examples/basic/`](examples/basic/)
 package.
 
-**1. Derive the schemas.** Add `frieze` to `[dependencies]` (a path
-dependency for now — see [Status](#status)) and put `#[derive(Schema)]`
-on the types to expose:
+**1. Derive the schemas.** Add `frieze` to your package with
+`cargo add frieze`, and put `#[derive(Schema)]` on the types to expose:
 
 ```rust
 // src/lib.rs
@@ -109,10 +106,11 @@ partial = "openapi/partial.yaml"
 output  = "generated/openapi.yaml"
 ```
 
-**4. Generate.** Install the CLI (see [Status](#status)) and run it
-from the package directory:
+**4. Generate.** Install the CLI, at the same version as the `frieze`
+dependency, and run it from the package directory:
 
 ```console
+$ cargo install frieze-cli
 $ cargo frieze generate
 generated → generated/openapi.yaml
 ```

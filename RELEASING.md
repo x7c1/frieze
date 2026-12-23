@@ -151,6 +151,12 @@ Once the Release exists, a person publishes the crates from the tag:
    (`cargo publish -p <crate>`), waiting for each crate to become
    available before publishing its dependents.
 
+   crates.io limits how fast **new** crate names can be published: by
+   default five in a row, then one every ten minutes. A release that
+   introduces more than that, the first one included, stops partway.
+   Publish the remaining crates one by one in the table order above, as
+   the limit allows.
+
 ### Setting the version by hand
 
 The version is never edited by hand for a release: the release PR's
@@ -210,13 +216,6 @@ resolves against the checkout:
 
    The first run must write the declared output; the second must
    report it `up-to-date` and exit 0.
-
-### After the first release only
-
-The README's Status and Getting started sections and [`docs/cli/README.md`](docs/cli/README.md) carry
-"until the crates are published on crates.io" caveats (install from a
-checkout, path dependencies). Remove them once the first publish has
-actually happened.
 
 ## What the version-skew check means for users
 
