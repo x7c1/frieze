@@ -55,7 +55,7 @@ use crate::version::Version;
 /// automatically.
 ///
 /// Serde attributes on the fields below would be dead weight: the
-/// `Deserialize` derive routes through [`DocumentRaw`] (via
+/// `Deserialize` derive routes through the private `DocumentRaw` (via
 /// `try_from`), and the `Serialize` impl is handwritten further down
 /// (it dispatches on `oas_version` at runtime), so neither side reads
 /// field-level attributes on this struct.

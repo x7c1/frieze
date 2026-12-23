@@ -108,7 +108,7 @@ pub fn derive_schema(input: TokenStream) -> TokenStream {
 /// Currently the only recognised sub-keyword is `namespace`. The
 /// `#[frieze(namespace)]` form is applied to a `mod` declaration to
 /// register the module as a namespace for OAS schema-name composition
-/// — see [`namespace_attr::expand_namespace`] for the full semantics.
+/// — see `namespace_attr::expand_namespace` in the source for the full semantics.
 ///
 /// The attribute path is `#[frieze(...)]` rather than
 /// `#[frieze::namespace]` to match serde-style conventions where a

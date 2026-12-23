@@ -1,7 +1,7 @@
 //! Use cases for frieze.
 //!
 //! Owns the boundary conversion from `frieze-model` to
-//! `frieze-openapi` (in [`boundary`], surfaced as
+//! `frieze-openapi` (in the private `boundary` module, surfaced as
 //! [`components_from_schemas`]) and the composition entry points
 //! ([`compose`], [`compose_components`], [`from_schemas`]) that
 //! produce a complete [`frieze_openapi::Document`] ready for

@@ -86,7 +86,7 @@ impl<T> Default for Maybe<T> {
 }
 
 impl<T> From<Option<T>> for Maybe<T> {
-    /// `None` → [`Maybe::Null`]; `Some(v)` → [`Maybe::Present(v)`].
+    /// `None` → [`Maybe::Null`]; `Some(v)` → [`Maybe::Present(v)`](Maybe::Present).
     ///
     /// `Missing` has no counterpart in [`Option`] and is reachable only
     /// through [`Maybe::default`] or explicit construction.
