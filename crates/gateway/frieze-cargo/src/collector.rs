@@ -27,7 +27,7 @@ use crate::Error;
 ///    The feature is never force-enabled behind the user's back.
 /// 3. The scratch crate's own `frieze` / `frieze-usecase` source is
 ///    resolved from the target's declaration (see
-///    [`crate::frieze_source`]): a path dependency is mirrored, a
+///    the private `frieze_source` module): a path dependency is mirrored, a
 ///    registry requirement must match the version this CLI pins —
 ///    anything else would let cargo resolve two frieze instances and
 ///    silently collect nothing.
