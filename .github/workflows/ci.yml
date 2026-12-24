@@ -1,15 +1,19 @@
 name: CI
 
-# `name: CI` is load-bearing: release.yml runs on the completion of the
-# workflow of this name on main.
+# Do not rename this file: crates.io lets a run publish the crates only when
+# the workflow that started it is `ci.yml`, the name registered with every
+# crate (RELEASING.md, "Repository setup").
+#
+# Do not add a concurrency group that covers pushes to main either: it could
+# cancel a release halfway, or drop one that is waiting.
 
 on:
   push:
     # Every branch but the release PR's. The GitHub App pushes the release
     # branch (`release/...`) on every refresh, and the release PR's
     # `pull_request` runs already judge it once it is marked ready for review;
-    # a push run there would test the same commit again, and release.yml only
-    # reacts to CI runs on main.
+    # a push run there would test the same commit again, and the `release` job
+    # only runs on main.
     branches-ignore:
       - "release/**"
   pull_request:
@@ -24,9 +28,9 @@ jobs:
     name: test
     # The release PR opens as a draft on a `release/...` branch, and is not
     # judged until someone marks it ready for review: that is the decision to
-    # release (RELEASING.md). Every job but `all-green` carries this
-    # condition; `all-green` accepts the skips, so it still passes on the
-    # draft.
+    # release (RELEASING.md). Except for `all-green`, every job that runs on
+    # pull requests carries this condition. `all-green` accepts the skips, so
+    # it still passes on the draft.
     if: ${{ !(github.event_name == 'pull_request' && github.event.pull_request.draft && startsWith(github.head_ref, 'release/')) }}
     runs-on: ubuntu-latest
     steps:
@@ -113,7 +117,8 @@ jobs:
             revert
 
   # Aggregates every job's result. This is the required check in the default branch's ruleset.
-  # When adding a job, add it to needs as well.
+  # When adding a job, add it to needs as well: `release` relies on this job to
+  # know that CI passed. `release` itself runs after it and stays out.
   all-green:
     if: always()
     needs: [test, validate-title]
@@ -130,3 +135,19 @@ jobs:
               *) exit 1 ;;
             esac
           done
+
+  # Releases the pushed commit if it is a merged release PR, and does nothing
+  # otherwise. A failed release turns this run red, but not `all-green`.
+  release:
+    needs: all-green
+    # Without `!cancelled()`, GitHub would skip this job whenever a job
+    # upstream was skipped, as `validate-title` is in every push run.
+    if: >-
+      ${{ !cancelled() && needs.all-green.result == 'success' &&
+      github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    # Everything the jobs of release.yml need.
+    permissions:
+      contents: write
+      pull-requests: write
+      id-token: write
+    uses: ./.github/workflows/release.yml

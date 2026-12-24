@@ -1,9 +1,8 @@
 # Releasing
 
-How a frieze release is versioned, verified, published to crates.io,
-and checked afterwards. A release PR sets the version, and merging it
-tags the release and publishes the GitHub Release; a person then
-publishes the crates to crates.io from the tag.
+How a frieze release is versioned, published to crates.io, and checked
+afterwards. A release PR sets the version; merging it makes CI publish
+the crates, tag the release and publish the GitHub Release.
 
 ## Version policy: one version, released in lockstep
 
@@ -52,11 +51,9 @@ the release order.
 
 ## Cutting a release
 
-Versioning, tagging and the GitHub Release go through the release PR
-flow of [colophon](https://github.com/x7c1/colophon)'s reusable
-workflows, with its `semver` scheme. Publishing to crates.io stays a
-manual step, taken from the tag afterwards (see
-[Publishing to crates.io](#publishing-to-cratesio)).
+Releases go through the release PR flow of
+[colophon](https://github.com/x7c1/colophon)'s reusable workflows, with
+its `semver` scheme.
 
 ### The release PR
 
@@ -74,9 +71,7 @@ manual step, taken from the tag afterwards (see
    judging it. A manual run of the Release PR workflow opens it without
    waiting for the next push.
 2. **Choose the version.** The PR proposes the patch after the last
-   tag; with no tag yet, it proposes `v0.1.0`, the version the
-   workspace already carries, so the first release goes through this
-   same flow. To release a minor or major instead, edit the PR title
+   tag. To release a minor or major instead, edit the PR title
    (`Release v0.1.3` → `Release v0.2.0`, or → `Release v1.0.0`); the
    refresh that follows rewrites the version commit, and later
    refreshes keep the title.
@@ -92,70 +87,81 @@ manual step, taken from the tag afterwards (see
    refresh — a push to `main`, a title edit, a manual run — turns it
    back into a draft, since what you decided on has changed: review the
    new content and mark it ready again.
-5. **Squash-merge it.** When CI passes on the merge commit on `main`,
-   `.github/workflows/release.yml` tags that commit `vX.Y.Z` and
-   publishes the GitHub Release with the summary. The Release carries no
-   assets.
+5. **Squash-merge it.** The CI run of the merge commit does the rest.
 
-### Publishing to crates.io
+### What merging does
 
-Once the Release exists, a person publishes the crates from the tag:
+In the CI run of the merge commit on `main`, once `all-green` has
+passed, the `release` job of `.github/workflows/ci.yml` calls
+`.github/workflows/release.yml`, whose jobs run in this order:
 
-1. **Check out the tag** in a clean working tree:
+1. `plan` recognises the merged release PR and reads the version from
+   its title. On any other commit the release ends here.
+2. `verify` packages and builds all nine crates with
+   `cargo publish --dry-run --workspace`.
+3. `crates` publishes them to crates.io in dependency order, with a
+   short-lived token from
+   [Trusted Publishing](https://crates.io/docs/trusted-publishing).
+4. `publish` tags the commit `vX.Y.Z` and publishes the GitHub Release
+   with the summary. The Release carries no assets.
+
+When one of these fails, the CI run turns red, though its `all-green`
+stays green. After merging, check that the run finished; then do the
+[post-publish verification](#post-publish-verification).
+
+### When a release fails
+
+**Re-run the failed jobs** of that CI run if the cause was outside the
+commit: a network failure, a setting, a missing summary (write it in the
+merged release PR first). Crates already on crates.io are skipped.
+
+**If the fix needs a new commit**, a re-run cannot pick it up. As long
+as `publish` has not run, nothing is tagged. Merge the fix, which
+opens a new release PR, and look on crates.io for crates that already
+have the failed version:
+
+- **None has it:** release the same version again. The PR proposes the
+  patch after the last tag, so edit the title if the failed version was
+  a minor or major.
+- **Some have it:** do not release that version again. A published
+  version cannot be replaced, so the nine crates would come from
+  different commits. Edit the title to the next minor after a failed
+  patch, or to the next major after a failed minor. For example, when
+  the last tag is `v0.1.0` and `v0.1.1` failed, release `v0.2.0`:
+  `validate / release-pr` counts versions from the last tag, so it
+  refuses `v0.1.2`.
+
+### Adding a crate
+
+Trusted Publishing cannot create a crate, and a release publishes
+nothing while a publishable crate is missing from crates.io. So after
+the PR that adds a crate under `crates/` is merged, and before the next
+release:
+
+1. Publish its first version by hand from `main`, at the version the
+   workspace has then, with a crates.io token of your own:
 
    ```console
-   git fetch --tags
-   git checkout vX.Y.Z
-   git status --short   # must print nothing
+   cargo publish -p <crate>
    ```
 
-   `Cargo.toml` must carry the tag's version; `cargo publish` uploads
-   whatever version the manifests name.
-2. **Run the verification matrix** if wanted (CI already ran it on
-   the merge commit). All thirteen commands must pass;
-   `cargo test --workspace` includes the end-to-end suite, and the
-   `-p frieze --features uuid1` / `--features chrono04` runs are the
-   only ones that compile the `uuid::Uuid` and chrono impls:
+   This builds against the internal crates on crates.io. If the new
+   crate needs changes to them that are not released yet, add
+   `--no-verify`; the next release publishes a set that matches.
 
-   ```console
-   cargo fmt --all -- --check
-   cargo build  --workspace
-   cargo build  --workspace --no-default-features
-   cargo build  -p frieze --features uuid1
-   cargo build  -p frieze --features chrono04
-   cargo clippy --workspace --all-targets -- -D warnings
-   cargo clippy --workspace --all-targets --no-default-features -- -D warnings
-   cargo clippy -p frieze --all-targets --features uuid1 -- -D warnings
-   cargo clippy -p frieze --all-targets --features chrono04 -- -D warnings
-   cargo test   --workspace
-   cargo test   --workspace --no-default-features
-   cargo test   -p frieze --features uuid1
-   cargo test   -p frieze --features chrono04
-   ```
+   crates.io limits new crate names: by default five in a row, then one
+   every ten minutes.
+2. Register its Trusted Publisher (see
+   [Repository setup](#repository-setup)).
 
-3. **Dry-run the publish** — packages, verifies, and orders all nine
-   crates against a local overlay without uploading anything:
+If a release has already failed because the crate was missing, `main`
+carries the new version, and step 1 fails there: the internal crates it
+depends on are not on crates.io at that version yet. Run step 1 from the
+commit before the merged release PR instead, do step 2, then re-run the
+failed jobs.
 
-   ```console
-   cargo publish --dry-run --workspace
-   ```
-
-4. **Publish.** On cargo ≥ 1.90 a single command publishes the whole
-   workspace in dependency order:
-
-   ```console
-   cargo publish --workspace
-   ```
-
-   With an older cargo, publish per crate in the table order above
-   (`cargo publish -p <crate>`), waiting for each crate to become
-   available before publishing its dependents.
-
-   crates.io limits how fast **new** crate names can be published: by
-   default five in a row, then one every ten minutes. A release that
-   introduces more than that, the first one included, stops partway.
-   Publish the remaining crates one by one in the table order above, as
-   the limit allows.
+Add the crate to [the publishable set](#the-publishable-set) in the PR
+that introduces it.
 
 ### Setting the version by hand
 
@@ -186,6 +192,22 @@ The flow relies on these settings of the repository:
   secret `RELEASE_APP_PRIVATE_KEY`.
 - **Squash merge.** `release.yml` recognises a release by the squash
   commit of the merged release PR on `main`.
+- **The environment `crates-io`**, which the `crates` job runs in. Its
+  deployment branches are limited to `main`. crates.io does not check
+  the branch, so this limit is what stops a run on another branch from
+  publishing.
+- **A Trusted Publisher on crates.io for every crate**, in the crate's
+  settings, with these values:
+
+  | Field | Value |
+  |---|---|
+  | Repository owner | `x7c1` |
+  | Repository name | `frieze` |
+  | Workflow filename | `ci.yml` |
+  | Environment | `crates-io` |
+
+  The workflow is the one that starts the run, not `release.yml`.
+  Renaming `ci.yml` breaks publishing until every crate is updated.
 - **Required checks on `main`:** `all-green` (CI), and
   `validate / release-pr`, which holds the release PR to its title and
   summary rules once it is ready for review and passes on every other
