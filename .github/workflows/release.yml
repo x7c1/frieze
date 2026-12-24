@@ -1,48 +1,76 @@
 name: Release
 
-# Tags `v<version>` and publishes the GitHub Release when CI passes on a main
-# commit that is the squash of a merged release PR. colophon's reusable
-# workflows decide the release (`plan`) and publish it (`publish`):
+# Publishes the crates to crates.io, tags `v<version>` and publishes the
+# GitHub Release when a merged release PR lands on main. ci.yml calls this
+# after `all-green`, inside the CI run of the push: crates.io refuses a Trusted
+# Publishing token to a run started by `workflow_run`.
 #
-#   plan (colophon; read) → publish (colophon; contents: write, pull-requests: write)
+#   plan → verify → crates → publish
 #
-# The Release carries no assets: frieze ships as crates, which a person
-# publishes to crates.io from the tag afterwards. See RELEASING.md.
+# The tag comes last, so a release that failed on the way has none, and
+# re-running the failed jobs finishes it. The jobs together may use no more
+# than the permissions the `release` job of ci.yml grants. See RELEASING.md.
 
 on:
-  workflow_run:
-    workflows: ["CI"]
-    types:
-      - completed
-    branches:
-      - main
+  workflow_call:
 
 # Every job states what it needs.
 permissions: {}
 
 jobs:
-  # Whether the commit CI judged is the squash of a merged PR labelled
-  # `release`, and which version its title names. colophon considers only a
-  # green CI run started by a push to this repository's main, and plans the
-  # commit that run tested (`workflow_run.head_sha`), not the branch tip; it
-  # fails when the release PR carries no summary.
+  # Whether the pushed commit is the squash of a merged PR labelled `release`,
+  # and which version its title names. It cannot see whether CI passed; the
+  # `release` job of ci.yml guarantees that. It fails when the release PR
+  # carries no summary.
   plan:
     permissions:
       contents: read
       pull-requests: read
-    uses: x7c1/colophon/.github/workflows/release-plan.yml@a4d0af8d30a36d9978d393e28b540bdb3c641c6f # v0.3.0
+    uses: x7c1/colophon/.github/workflows/release-plan.yml@81873e669905f6c336a90b9de65b3ac8863a493d # v0.5.0
     with:
       version-scheme: semver
+
+  # Builds the crates as packaged. A build runs build scripts and proc macros,
+  # so it happens here and not in `crates`, which holds the token that may
+  # publish.
+  verify:
+    needs: plan
+    if: ${{ needs.plan.outputs.released == 'true' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+          persist-credentials: false
+      # rustup installs the version and components rust-toolchain.toml names.
+      - name: Install Rust toolchain
+        run: rustup toolchain install
+      - name: cargo publish (dry run)
+        run: cargo publish --dry-run --workspace
+
+  # Publishes every crate not yet on crates.io at this version.
+  crates:
+    needs: [plan, verify]
+    permissions:
+      contents: read
+      id-token: write
+    uses: x7c1/colophon/.github/workflows/publish-crates.yml@81873e669905f6c336a90b9de65b3ac8863a493d # v0.5.0
+    with:
+      version: ${{ needs.plan.outputs.version }}
+      sha: ${{ needs.plan.outputs.sha }}
+      # Registered on crates.io with every crate, and admits only main.
+      environment: crates-io
 
   # Tags the planned commit and publishes the Release with the summary written
   # in the release PR, then points the release PR's compare link at the tag.
   publish:
-    needs: plan
-    if: ${{ needs.plan.outputs.released == 'true' }}
+    needs: [plan, crates]
     permissions:
       contents: write
       pull-requests: write
-    uses: x7c1/colophon/.github/workflows/release-publish.yml@a4d0af8d30a36d9978d393e28b540bdb3c641c6f # v0.3.0
+    uses: x7c1/colophon/.github/workflows/release-publish.yml@81873e669905f6c336a90b9de65b3ac8863a493d # v0.5.0
     with:
       tag: ${{ needs.plan.outputs.tag }}
       sha: ${{ needs.plan.outputs.sha }}
