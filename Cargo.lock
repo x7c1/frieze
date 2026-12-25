@@ -116,7 +116,7 @@ checksum = "5baebc0774151f905a1a2cc41989300b1e6fbb29aff0ceffa1064fdd3088d582"
 
 [[package]]
 name = "frieze"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "chrono",
  "frieze-macros",
@@ -133,7 +133,7 @@ dependencies = [
 
 [[package]]
 name = "frieze-cargo"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "frieze-model",
  "frieze-openapi",
@@ -146,7 +146,7 @@ dependencies = [
 
 [[package]]
 name = "frieze-cli"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "feature-gated",
  "frieze",
@@ -172,7 +172,7 @@ dependencies = [
 
 [[package]]
 name = "frieze-fs"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "frieze-model",
  "frieze-openapi",
@@ -186,7 +186,7 @@ dependencies = [
 
 [[package]]
 name = "frieze-macros"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "frieze",
  "frieze-model",
@@ -199,7 +199,7 @@ dependencies = [
 
 [[package]]
 name = "frieze-model"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "indexmap",
  "serde",
@@ -209,7 +209,7 @@ dependencies = [
 
 [[package]]
 name = "frieze-openapi"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "indexmap",
  "serde",
@@ -219,7 +219,7 @@ dependencies = [
 
 [[package]]
 name = "frieze-usecase"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "frieze-model",
  "frieze-openapi",
@@ -232,7 +232,7 @@ dependencies = [
 
 [[package]]
 name = "frieze-wire"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "frieze-cargo",
  "frieze-fs",
