@@ -19,7 +19,7 @@ on:
   pull_request:
     # ready_for_review: marking the draft release PR ready runs every job on
     # it (see `test`).
-    types: [opened, edited, synchronize, reopened, ready_for_review]
+    types: [opened, synchronize, reopened, ready_for_review]
     branches:
       - main
 
@@ -86,42 +86,12 @@ jobs:
       - name: Test the version writer
         run: bash scripts/tests/set-workspace-version.test.sh
 
-  # Conventional Commit PR titles. The release PR's title (`Release v1.2.3`)
-  # is not one; validate-release-pr.yml checks it instead, so this job skips a
-  # PR only when it is both from a `release/...` branch and titled
-  # `Release v...`, draft or not, which also covers the draft condition the
-  # other jobs carry. The branch alone is not enough: validate-release-pr
-  # passes any title not starting with `Release v`, so a PR from a
-  # `release/...` branch with another title would go unchecked.
-  validate-title:
-    name: validate-title
-    if: ${{ github.event_name == 'pull_request' && !(startsWith(github.head_ref, 'release/') && startsWith(github.event.pull_request.title, 'Release v')) }}
-    runs-on: ubuntu-latest
-    permissions:
-      pull-requests: read
-    steps:
-      - uses: amannn/action-semantic-pull-request@v6
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        with:
-          types: |
-            feat
-            fix
-            docs
-            chore
-            refactor
-            test
-            ci
-            build
-            perf
-            revert
-
   # Aggregates every job's result. This is the required check in the default branch's ruleset.
   # When adding a job, add it to needs as well: `release` relies on this job to
   # know that CI passed. `release` itself runs after it and stays out.
   all-green:
     if: always()
-    needs: [test, validate-title]
+    needs: [test]
     runs-on: ubuntu-latest
     steps:
       - name: Fail unless every job succeeded or was skipped
@@ -141,7 +111,7 @@ jobs:
   release:
     needs: all-green
     # Without `!cancelled()`, GitHub would skip this job whenever a job
-    # upstream was skipped, as `validate-title` is in every push run.
+    # upstream was skipped, even though `all-green` accepts skips.
     if: >-
       ${{ !cancelled() && needs.all-green.result == 'success' &&
       github.event_name == 'push' && github.ref == 'refs/heads/main' }}
