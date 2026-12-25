@@ -66,7 +66,7 @@ its `semver` scheme.
    (`[workspace.package] version` and the internal entries of
    `[workspace.dependencies]`) and into `Cargo.lock`. The PR is opened
    as a draft: an open release PR does not mean anyone has decided to
-   release. While it is a draft, CI skips its jobs (`all-green` passes
+   release. While it is a draft, CI skips its jobs (`ci-green` passes
    on the skips) and the `validate / release-pr` check passes without
    judging it. A manual run of the Release PR workflow opens it without
    waiting for the next push.
@@ -91,7 +91,7 @@ its `semver` scheme.
 
 ### What merging does
 
-In the CI run of the merge commit on `main`, once `all-green` has
+In the CI run of the merge commit on `main`, once `ci-green` has
 passed, the `release` job of `.github/workflows/ci.yml` calls
 `.github/workflows/release.yml`, whose jobs run in this order:
 
@@ -105,7 +105,7 @@ passed, the `release` job of `.github/workflows/ci.yml` calls
 4. `publish` tags the commit `vX.Y.Z` and publishes the GitHub Release
    with the summary. The Release carries no assets.
 
-When one of these fails, the CI run turns red, though its `all-green`
+When one of these fails, the CI run turns red, though its `ci-green`
 stays green. After merging, check that the run finished; then do the
 [post-publish verification](#post-publish-verification).
 
@@ -208,7 +208,7 @@ The flow relies on these settings of the repository:
 
   The workflow is the one that starts the run, not `release.yml`.
   Renaming `ci.yml` breaks publishing until every crate is updated.
-- **Required checks on `main`:** `all-green` (CI), and
+- **Required checks on `main`:** `ci-green` (CI), and
   `validate / release-pr`, which holds the release PR to its title and
   summary rules once it is ready for review and passes on every other
   PR. `validate / release-pr` is added to the `main` ruleset by hand
