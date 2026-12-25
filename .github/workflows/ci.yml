@@ -28,8 +28,8 @@ jobs:
     name: test
     # The release PR opens as a draft on a `release/...` branch, and is not
     # judged until someone marks it ready for review: that is the decision to
-    # release (RELEASING.md). Except for `all-green`, every job that runs on
-    # pull requests carries this condition. `all-green` accepts the skips, so
+    # release (RELEASING.md). Except for `ci-green`, every job that runs on
+    # pull requests carries this condition. `ci-green` accepts the skips, so
     # it still passes on the draft.
     if: ${{ !(github.event_name == 'pull_request' && github.event.pull_request.draft && startsWith(github.head_ref, 'release/')) }}
     runs-on: ubuntu-latest
@@ -89,7 +89,7 @@ jobs:
   # Aggregates every job's result. This is the required check in the default branch's ruleset.
   # When adding a job, add it to needs as well: `release` relies on this job to
   # know that CI passed. `release` itself runs after it and stays out.
-  all-green:
+  ci-green:
     if: always()
     needs: [test]
     runs-on: ubuntu-latest
@@ -107,13 +107,13 @@ jobs:
           done
 
   # Releases the pushed commit if it is a merged release PR, and does nothing
-  # otherwise. A failed release turns this run red, but not `all-green`.
+  # otherwise. A failed release turns this run red, but not `ci-green`.
   release:
-    needs: all-green
+    needs: ci-green
     # Without `!cancelled()`, GitHub would skip this job whenever a job
-    # upstream was skipped, even though `all-green` accepts skips.
+    # upstream was skipped, even though `ci-green` accepts skips.
     if: >-
-      ${{ !cancelled() && needs.all-green.result == 'success' &&
+      ${{ !cancelled() && needs.ci-green.result == 'success' &&
       github.event_name == 'push' && github.ref == 'refs/heads/main' }}
     # Everything the jobs of release.yml need.
     permissions:

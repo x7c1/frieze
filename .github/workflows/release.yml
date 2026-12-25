@@ -2,7 +2,7 @@ name: Release
 
 # Publishes the crates to crates.io, tags `v<version>` and publishes the
 # GitHub Release when a merged release PR lands on main. ci.yml calls this
-# after `all-green`, inside the CI run of the push: crates.io refuses a Trusted
+# after `ci-green`, inside the CI run of the push: crates.io refuses a Trusted
 # Publishing token to a run started by `workflow_run`.
 #
 #   plan → verify → crates → publish
