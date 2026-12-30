@@ -34,11 +34,22 @@ jobs:
     if: ${{ !(github.event_name == 'pull_request' && github.event.pull_request.draft && startsWith(github.head_ref, 'release/')) }}
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
+      # Checks against GitHub that each commit in actions.lock is the one its
+      # tag points to. Pull requests that only bump actions can merge without
+      # human review, so this has to run in the required check.
+      - name: Verify the actions lockfile
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Use the same version to regenerate the lockfile. Pick an immutable
+          # release, so that the tag cannot be moved later.
+          gh extension install github/gh-actions-lock --pin v0.5.1
+          gh actions-lock --verify --fail-on-warning
       # rustup installs the version and components rust-toolchain.toml names.
       - name: Install Rust toolchain
         run: rustup toolchain install
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@v2.9.3
       - name: cargo fmt
         run: cargo fmt --all -- --check
       # The OAS version (3.0 / 3.1) is per-document runtime data, so a
