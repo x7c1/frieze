@@ -1,0 +1,28 @@
+error[E0277]: frieze: `#[frieze(max_length = ...)]` requires a field whose schema is a plain `type: string`, but `Address` is not
+  --> tests/ui/max_length_on_nested_struct.rs:11:14
+   |
+11 |     address: Address,
+   |              ^^^^^^^ `maxLength` cannot apply to this type
+   |
+help: the trait `frieze::__private::MaxLengthTarget` is not implemented for `Address`
+  --> tests/ui/max_length_on_nested_struct.rs:4:1
+   |
+ 4 | struct Address {
+   | ^^^^^^^^^^^^^^
+   = note: `max_length` is accepted on `String`, on `Box` / `Rc` / `Arc` of `String`, and on `Option<...>` / `Maybe<...>` of those; remove the attribute from this field
+help: the following other types implement trait `frieze::__private::MaxLengthTarget`
+  --> $WORKSPACE/crates/libs/frieze/src/max_length_target.rs
+   |
+   | impl MaxLengthTarget for String {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `String`
+   | impl<T: MaxLengthTarget + ?Sized> MaxLengthTarget for Box<T> {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `Box<T>`
+   | impl<T: MaxLengthTarget + ?Sized> MaxLengthTarget for Rc<T> {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `Rc<T>`
+   | impl<T: MaxLengthTarget + ?Sized> MaxLengthTarget for Arc<T> {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `Arc<T>`
+note: required by a bound in `frieze::__private::assert_max_length_target`
+  --> $WORKSPACE/crates/libs/frieze/src/max_length_target.rs
+   |
+   | pub fn assert_max_length_target<T: MaxLengthTarget + ?Sized>() {}
+   |                                    ^^^^^^^^^^^^^^^ required by this bound in `assert_max_length_target`

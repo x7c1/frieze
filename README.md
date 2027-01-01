@@ -165,7 +165,7 @@ the parsed partial and the collected schemas; see
 |---------------------------------------------------------|------------------------------------------------------------------|
 | [`docs/library/`](docs/library/README.md)               | Library walk-through: crate roles, `compose`, schema collection  |
 | [`docs/cli/`](docs/cli/README.md)                       | The `cargo frieze generate` subcommand, workspaces, CI `--check` |
-| [`docs/field-shapes/`](docs/field-shapes/README.md)     | Field types, presence/nullability, `uuid` / `chrono` support     |
+| [`docs/field-shapes/`](docs/field-shapes/README.md)     | Field types, presence/nullability, `uuid` / `chrono` support, `maxLength` |
 | [`docs/oas-versions/`](docs/oas-versions/README.md)     | OAS version handling and version differences                     |
 | [`docs/output-ordering/`](docs/output-ordering/README.md) | Output ordering guarantees                                     |
 | [`docs/architecture/`](docs/architecture/README.md)     | Workspace layout, dependency direction, crate-boundary invariants |

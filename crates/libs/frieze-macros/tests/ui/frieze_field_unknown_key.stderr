@@ -1,0 +1,5 @@
+error: frieze: unknown key `min_length` in a field's `#[frieze(...)]`; the only supported key is `max_length`: `#[frieze(max_length = <usize expression>)]`.
+ --> tests/ui/frieze_field_unknown_key.rs:5:14
+  |
+5 |     #[frieze(min_length = 1)]
+  |              ^^^^^^^^^^

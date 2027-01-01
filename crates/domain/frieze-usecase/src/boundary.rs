@@ -134,11 +134,20 @@ fn object_schema_from_model(schema: &frieze_model::ObjectSchema) -> ObjectSchema
 /// `description` key on the emitted schema; for a `Reference`-typed
 /// property the wrap rules in [`property_type_to_object_schema`] place
 /// the description on the outer wrapper.
+///
+/// The property's maximum length lands on the same schema, as its
+/// `max_length`. The model only allows it on a plain (possibly
+/// nullable) string, whose schema is the inlined `type: string` leaf,
+/// so the bound always sits next to `type`.
 fn property_to_object_schema(property: &Property) -> ObjectSchema {
-    attach_description(
+    let mut schema = attach_description(
         property_type_to_object_schema(&property.ty),
         property.description.as_deref(),
-    )
+    );
+    // `usize` is at most 64 bits wide on every target Rust supports,
+    // so the widening is lossless.
+    schema.max_length = property.max_length.map(|max| max as u64);
+    schema
 }
 
 /// Attaches a property-level description to the object schema returned

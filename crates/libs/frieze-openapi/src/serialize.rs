@@ -24,8 +24,8 @@
 //! # Per-version encoding rules
 //!
 //! Within an object schema the canonical OAS key order is
-//! `$ref, type, description, format, minimum, items, required,
-//! properties, allOf, oneOf, nullable`. On top of that order:
+//! `$ref, type, description, format, minimum, maxLength, items,
+//! required, properties, allOf, oneOf, nullable`. On top of that order:
 //!
 //! - **OAS 3.0**: nullability is emitted as `nullable: true` at the
 //!   tail position and `type` stays a scalar string. Because `$ref`
@@ -237,6 +237,9 @@ impl Serialize for Versioned<'_, ObjectSchema> {
         }
         if let Some(minimum) = schema.minimum {
             map.serialize_entry("minimum", &Minimum(minimum))?;
+        }
+        if let Some(max_length) = schema.max_length {
+            map.serialize_entry("maxLength", &max_length)?;
         }
         if let Some(items) = &schema.items {
             map.serialize_entry("items", &Versioned::new(items.as_ref(), self.version))?;
@@ -837,6 +840,45 @@ oneOf:
 ";
         assert_eq!(render(&schema, Version::V3_0), expected_3_0);
         assert_eq!(render(&schema, Version::V3_1), expected_3_1);
+    }
+
+    #[test]
+    fn max_length_follows_description_and_precedes_nullable() {
+        let schema = ObjectSchema {
+            ty: Some(SchemaType::String),
+            description: Some("Body text.".to_string()),
+            max_length: Some(2000),
+            nullable: Some(true),
+            ..ObjectSchema::empty()
+        };
+        let expected_3_0 = "\
+type: string
+description: Body text.
+maxLength: 2000
+nullable: true
+";
+        let expected_3_1 = "\
+type:
+- string
+- 'null'
+description: Body text.
+maxLength: 2000
+";
+        assert_eq!(render(&schema, Version::V3_0), expected_3_0);
+        assert_eq!(render(&schema, Version::V3_1), expected_3_1);
+    }
+
+    #[test]
+    fn max_length_round_trips_through_the_canonical_form() {
+        let schema = ObjectSchema {
+            ty: Some(SchemaType::String),
+            max_length: Some(80),
+            ..ObjectSchema::empty()
+        };
+        let canonical = serde_json::to_string(&schema).expect("canonical serialization");
+        assert_eq!(canonical, r#"{"type":"string","maxLength":80}"#);
+        let parsed: ObjectSchema = serde_json::from_str(&canonical).expect("canonical parse");
+        assert_eq!(parsed, schema);
     }
 
     #[test]

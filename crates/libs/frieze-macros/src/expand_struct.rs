@@ -31,6 +31,7 @@ use syn::{DeriveInput, GenericParam, Ident};
 
 use crate::doc::{description_token, parse_doc_attrs};
 use crate::field::{named_fields, parse_field};
+use crate::frieze_attr::{max_length_tokens, parse_field_attrs, reject_attrs};
 use crate::register::{inventory_submit_token, register_into_body};
 use crate::rename::{
     check_unique_wire_names, rename_all_from_scan, wire_name, RenameTarget, WireSource,
@@ -41,6 +42,7 @@ pub(crate) fn expand_struct(ast: &DeriveInput) -> Result<TokenStream, syn::Error
     let ident = &ast.ident;
     let container_scan = scan_serde_attrs(&ast.attrs, SerdePosition::StructContainer)?;
     let container_rule = rename_all_from_scan(&container_scan)?;
+    reject_attrs(&ast.attrs, "a struct")?;
 
     // Reject lifetime / const-generic parameters before doing anything
     // else so we don't waste downstream work on a shape we won't emit.
@@ -66,6 +68,8 @@ pub(crate) fn expand_struct(ast: &DeriveInput) -> Result<TokenStream, syn::Error
             RenameTarget::Field,
         )?;
         let (property_type_expr, presence_expr) = parse_field(field, &field_scan)?;
+        let field_attrs = parse_field_attrs(&field.attrs)?;
+        let max_length_suffix = max_length_tokens(field, &field_attrs)?;
         let field_description_expr = description_token(&parse_doc_attrs(&field.attrs));
         let wire_lit = wire.clone();
         property_exprs.push(quote! {
@@ -76,6 +80,7 @@ pub(crate) fn expand_struct(ast: &DeriveInput) -> Result<TokenStream, syn::Error
             )
             .expect("frieze: property name is non-empty by construction")
             .with_description(#field_description_expr)
+            #max_length_suffix
         });
         wire_entries.push((field_ident, wire, source));
     }

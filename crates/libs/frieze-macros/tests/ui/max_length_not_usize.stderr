@@ -1,0 +1,8 @@
+error[E0308]: mismatched types
+ --> tests/ui/max_length_not_usize.rs:5:27
+  |
+3 | #[derive(Schema)]
+  |          ------ expected due to this
+4 | struct Comment {
+5 |     #[frieze(max_length = "2000")]
+  |                           ^^^^^^ expected `usize`, found `&str`
