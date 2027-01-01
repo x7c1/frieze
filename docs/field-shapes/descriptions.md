@@ -28,6 +28,59 @@ the same empty-container omission rule that applies to `required`.
 The description text is passed through to OAS unchanged; frieze does
 not interpret or rewrite Markdown.
 
+## `doc` values that are not string literals
+
+A `doc` attribute may hold a macro call instead of a string literal,
+and rustdoc renders its result like any other line. frieze renders it
+too, on every item above:
+
+```rust
+/// A note.
+#[derive(Schema)]
+struct Note {
+    /// The body.
+    #[doc = concat!(" Up to ", 2000, " characters.")]
+    body: String,
+}
+```
+
+→
+
+```yaml
+Note:
+  type: object
+  description: A note.
+  required:
+    - body
+  properties:
+    body:
+      type: string
+      description: |-
+        The body.
+        Up to 2000 characters.
+```
+
+rustc hands the derive such a value unexpanded (`concat!(...)`, not
+the string it produces), so the macro cannot read it. The derive passes
+the expression through into the generated code, where it is evaluated
+as a `&str`, and assembles the description when the schema is built.
+The rules are the ones under [Normalisation](#normalisation): the
+literal and the evaluated values of one item are split into lines
+together, in attribute order, and normalised as one; an evaluated value
+that is empty or only whitespace, with no other doc lines, omits the
+`description` key. Enum variant docs compose into bullets as described
+below, whichever way each doc was written. A doc comment written only
+with string literals is normalised at compile time.
+
+| Form                                   | Result                                              |
+|----------------------------------------|-----------------------------------------------------|
+| `///` or `#[doc = "..."]`              | Read at compile time                                |
+| `#[doc = concat!(...)]`                | Evaluated at run time                               |
+| `#[doc = include_str!("file")]`        | Evaluated at run time (the path is relative to the source file, as usual) |
+| `#[doc = stringify!(...)]`, `#[doc = env!("VAR")]`, any other macro call rustc accepts | Evaluated at run time |
+| `#[doc = SOME_CONST]` (a path)         | Refused by the compiler ("attribute value must be a literal") |
+| `#[doc(hidden)]`, `#[doc(alias = ...)]`| Ignored: not a description source                   |
+
 ## Enum variant docs
 
 OAS has no per-variant `description` slot (the `enum` array carries

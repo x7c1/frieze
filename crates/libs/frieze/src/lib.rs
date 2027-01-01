@@ -86,6 +86,7 @@ pub use schemas_builder::SchemasBuilder;
 #[cfg(feature = "inventory")]
 mod inventory;
 
+mod doc;
 mod max_length_target;
 mod naming;
 
@@ -208,6 +209,11 @@ pub mod __private {
     // Compile-time gate used by `#[derive(Schema)]` for a field that
     // carries `#[frieze(max_length = ...)]`.
     pub use crate::max_length_target::{assert_max_length_target, MaxLengthTarget};
+
+    // Run-time description assembly used by `#[derive(Schema)]` when a
+    // doc comment holds a `doc` value that is not a string literal
+    // (`concat!(...)`, `include_str!(...)`, ...).
+    pub use crate::doc::{compose_enum_description, normalize_doc};
 
     // The `inventory` crate re-export is only available when the
     // feature is enabled; the wrapper macros above branch on the same

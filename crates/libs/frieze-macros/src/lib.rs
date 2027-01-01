@@ -136,6 +136,21 @@ pub fn derive_schema(input: TokenStream) -> TokenStream {
         .into()
 }
 
+/// Test probe, not part of the API: reports what the derive receives
+/// for each `#[doc = ...]` value on the input item.
+///
+/// Emits an inherent associated const `FRIEZE_DOC_PARTS` listing, in
+/// attribute order, `("literal", <text>)` for a value the derive reads as
+/// a string literal and `("macro", <macro name>)` or `("expr", "")` for
+/// one it receives as an expression. The crate's own integration tests
+/// use it to pin how rustc hands `doc` values to a derive.
+#[doc(hidden)]
+#[proc_macro_derive(__FriezeDocProbe)]
+pub fn derive_doc_probe(input: TokenStream) -> TokenStream {
+    let ast = parse_macro_input!(input as DeriveInput);
+    doc::probe_tokens(&ast).into()
+}
+
 /// The `#[frieze(...)]` attribute macro.
 ///
 /// Currently the only recognised sub-keyword is `namespace`. (The

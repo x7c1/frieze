@@ -59,7 +59,7 @@ use quote::{quote, quote_spanned};
 use syn::spanned::Spanned;
 use syn::{DataEnum, DeriveInput, Fields, GenericParam, Generics, Ident, Type, Variant};
 
-use crate::doc::{compose_enum_description, description_token, parse_doc_attrs};
+use crate::doc::{description_token, enum_description_token, parse_doc_attrs, Description};
 use crate::frieze_attr::reject_attrs;
 use crate::register::{inventory_submit_token, register_into_body};
 use crate::rename::{
@@ -229,8 +229,7 @@ fn expand_string_enum(
     container_rule: RenameAll,
 ) -> Result<TokenStream, syn::Error> {
     let mut values: Vec<String> = Vec::with_capacity(classified.len());
-    let mut variant_descriptions: Vec<(String, Option<String>)> =
-        Vec::with_capacity(classified.len());
+    let mut variant_descriptions: Vec<(String, Description)> = Vec::with_capacity(classified.len());
     let mut wire_entries: Vec<(Ident, String, WireSource)> = Vec::with_capacity(classified.len());
 
     for (variant, _shape) in classified {
@@ -256,8 +255,7 @@ fn expand_string_enum(
         quote! { ::std::string::String::from(#v) }
     });
     let enum_doc = parse_doc_attrs(enum_attrs);
-    let composed_description = compose_enum_description(enum_doc.as_deref(), &variant_descriptions);
-    let composed_description_expr = description_token(&composed_description);
+    let composed_description_expr = enum_description_token(&enum_doc, &variant_descriptions);
 
     let mut impl_generics_storage = generics.clone();
     push_schema_bound(&mut impl_generics_storage);
@@ -313,7 +311,7 @@ struct OneOfEntry {
     /// The newtype variant's inner type, or `None` for a unit variant.
     inner: Option<Type>,
     span: proc_macro2::Span,
-    doc: Option<String>,
+    doc: Description,
 }
 
 /// Expand an internally-tagged enum (every variant a
@@ -372,12 +370,11 @@ fn expand_one_of(
     let base_name = ident.to_string();
     let tag_lit = tag.to_string();
     let enum_doc = parse_doc_attrs(enum_attrs);
-    let variant_descriptions: Vec<(String, Option<String>)> = entries
+    let variant_descriptions: Vec<(String, Description)> = entries
         .iter()
         .map(|entry| (entry.wire.clone(), entry.doc.clone()))
         .collect();
-    let composed_description = compose_enum_description(enum_doc.as_deref(), &variant_descriptions);
-    let composed_description_expr = description_token(&composed_description);
+    let composed_description_expr = enum_description_token(&enum_doc, &variant_descriptions);
 
     let variant_constructor_exprs: Vec<TokenStream> = entries
         .iter()
