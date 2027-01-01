@@ -3,7 +3,9 @@
 //! `#[derive(Schema)]` generates an implementation of the `frieze::Schema`
 //! trait. Three top-level shapes are supported:
 //!
-//! - **Named struct** — every field type must come from the small fixed
+//! - **Named struct** — a struct with no fields (`struct Empty {}`,
+//!   which serde writes as `{}`) renders as `type: object` with no
+//!   properties. Otherwise every field type must come from the small fixed
 //!   scalar set, optionally composed with `Vec<T>`, `Option<T>`, and/or
 //!   `Maybe<T>`, or be itself a `Schema`-deriving type (rendered as
 //!   `$ref`). The presence/nullability mapping is documented in the
@@ -17,11 +19,13 @@
 //!   first and any variant-level `#[serde(rename = "literal")]`
 //!   overriding it.
 //! - **Internally-tagged enum** (`#[serde(tag = "...")]`) — every
-//!   variant must be a newtype wrapping a `Schema`-implementing
-//!   struct. The derive emits a `oneOf` schema where each arm is an
-//!   `allOf` of the inner struct's `$ref` and a synthesized object
-//!   constraining the discriminator property to the variant's wire
-//!   name; the enclosing schema carries
+//!   variant must be a newtype wrapping a `Schema`-implementing struct
+//!   or a unit variant, with at least one newtype variant. The derive
+//!   emits a `oneOf` schema where each newtype arm is an `allOf` of the
+//!   inner struct's `$ref` and a synthesized object constraining the
+//!   discriminator property to the variant's wire name, and each unit
+//!   arm is that synthesized object alone (serde writes a unit variant
+//!   as `{"<tag>": "<wire name>"}`); the enclosing schema carries
 //!   `discriminator: {propertyName: <tag>}` (no `mapping` block).
 //!
 //! Any other shape produces a compile error — see the field-shapes

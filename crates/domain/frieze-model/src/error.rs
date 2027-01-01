@@ -18,8 +18,6 @@ pub enum Error {
     InvalidSchemaName(String),
     #[error("property name must not be empty")]
     EmptyPropertyName,
-    #[error("schema `{0}` has no properties")]
-    NoProperties(String),
     #[error("schema `{0}` has no variants")]
     NoVariants(String),
     #[error("schema `{schema}` declares duplicate variant value `{value}`")]

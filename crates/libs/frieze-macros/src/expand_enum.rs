@@ -5,10 +5,15 @@
 //! - **Unit-variant enum** (no `#[serde(tag = "...")]`). Every variant
 //!   must be a unit variant; the derive emits a `StringEnum` schema.
 //! - **Internally-tagged enum** (`#[serde(tag = "...")]`). Every variant
-//!   must be a newtype wrapping a `Schema`-implementing struct; the
-//!   derive emits a `OneOf` schema with a top-level
-//!   `discriminator: {propertyName: <tag>}` block and per-arm
-//!   `allOf: [{$ref: <inner>}, {synthetic tag-property object}]`. The
+//!   must be either a newtype wrapping a `Schema`-implementing struct or
+//!   a unit variant, with at least one newtype variant; the two kinds may
+//!   be mixed in declaration order. The derive emits a `OneOf` schema
+//!   with a top-level `discriminator: {propertyName: <tag>}` block. A
+//!   newtype variant's arm is
+//!   `allOf: [{$ref: <inner>}, {synthetic tag-property object}]`; a unit
+//!   variant's arm — serde writes it as `{"<tag>": "<wire name>"}` — is
+//!   the synthetic tag-property object alone, with no `allOf` and no
+//!   `$ref`, and adds no dependency to register. The
 //!   `discriminator.mapping` key is deliberately omitted — see the
 //!   rationale in `frieze-usecase`'s boundary conversion (`one_of_from_model`).
 //!
@@ -28,8 +33,7 @@
 //!   diagnostic message ships with the trait declaration in the
 //!   `frieze` crate);
 //! - tag attribute on a unit-only enum / data-carrying variant
-//!   without tag / unit variant mixed into a tagged enum —
-//!   checked in [`expand_enum`] / [`expand_one_of`].
+//!   without tag — checked in [`expand_enum`].
 //!
 //! Variant wire names follow the container `rename_all` / per-variant
 //! `rename` precedence implemented in [`crate::rename::wire_name`], and
@@ -295,14 +299,20 @@ fn expand_string_enum(
     Ok(expanded)
 }
 
+/// One arm of an internally-tagged enum, collected by [`expand_one_of`].
+struct OneOfEntry {
+    wire: String,
+    /// The newtype variant's inner type, or `None` for a unit variant.
+    inner: Option<Type>,
+    span: proc_macro2::Span,
+    doc: Option<String>,
+}
+
 /// Expand an internally-tagged enum (every variant a
-/// newtype-of-Schema-struct) into a `OneOf` schema.
+/// newtype-of-Schema-struct or a unit variant) into a `OneOf` schema.
 ///
 /// Per-variant checks raise:
 ///
-/// - an error if a unit variant is mixed into the tagged enum (the
-///   tagged wire shape would be indistinguishable from an empty
-///   struct variant);
 /// - an error if a newtype inner is a primitive, a known wrapper
 ///   (`Vec`, `Option`, `Maybe`), or a qualified path — none of which
 ///   is a struct that implements `Schema`. A generic-argument inner
@@ -319,37 +329,15 @@ fn expand_one_of(
     classified: &[(&Variant, VariantShape)],
     container_rule: RenameAll,
 ) -> Result<TokenStream, syn::Error> {
-    // (wire name, inner type, span at variant, optional per-variant doc)
-    let mut inner_entries: Vec<(String, Type, proc_macro2::Span, Option<String>)> =
-        Vec::with_capacity(classified.len());
+    let mut entries: Vec<OneOfEntry> = Vec::with_capacity(classified.len());
     let mut wire_entries: Vec<(Ident, String, WireSource)> = Vec::with_capacity(classified.len());
 
     for (variant, shape) in classified {
         let variant_ident = &variant.ident;
-        let inner_ty = match shape {
-            VariantShape::Unit => {
-                // Unit variant in a tagged enum: the wire shape would
-                // be `{"<tag>": "<variant>"}`, indistinguishable from
-                // an empty struct variant. Either split unit variants
-                // into a separate string-enum, or give them a payload.
-                return Err(syn::Error::new_spanned(
-                    variant,
-                    format!(
-                        "frieze: enum `{ident}` has `#[serde(tag = \"{tag}\")]` \
-                         but contains a unit variant `{variant_ident}`. \
-                         internal-tagged enums require every variant to be a \
-                         newtype wrapping a Schema-implementing struct; unit \
-                         variants would serialize to `{{\"{tag}\": \"{variant_ident}\"}}`, \
-                         indistinguishable on the wire from an empty struct \
-                         variant. Either split unit variants into a separate \
-                         enum (emitted as `{{type: string, enum: [...]}}`), or \
-                         give the unit variant a payload as a named struct."
-                    ),
-                ));
-            }
-            VariantShape::Newtype(ty) => ty,
+        let inner = match shape {
+            VariantShape::Unit => None,
+            VariantShape::Newtype(ty) => Some(extract_newtype_inner_type(variant_ident, ty)?),
         };
-        let inner_type = extract_newtype_inner_type(variant_ident, inner_ty)?;
 
         let variant_scan = scan_serde_attrs(&variant.attrs, SerdePosition::EnumVariant)?;
         let individual = variant_scan
@@ -363,7 +351,12 @@ fn expand_one_of(
             RenameTarget::Variant,
         )?;
         let variant_doc = parse_doc_attrs(&variant.attrs);
-        inner_entries.push((wire.clone(), inner_type, variant.span(), variant_doc));
+        entries.push(OneOfEntry {
+            wire: wire.clone(),
+            inner,
+            span: variant.span(),
+            doc: variant_doc,
+        });
         wire_entries.push((variant_ident.clone(), wire, source));
     }
     check_unique_wire_names(&wire_entries, "variant")?;
@@ -371,34 +364,47 @@ fn expand_one_of(
     let base_name = ident.to_string();
     let tag_lit = tag.to_string();
     let enum_doc = parse_doc_attrs(enum_attrs);
-    let variant_descriptions: Vec<(String, Option<String>)> = inner_entries
+    let variant_descriptions: Vec<(String, Option<String>)> = entries
         .iter()
-        .map(|(wire, _, _, doc)| (wire.clone(), doc.clone()))
+        .map(|entry| (entry.wire.clone(), entry.doc.clone()))
         .collect();
     let composed_description = compose_enum_description(enum_doc.as_deref(), &variant_descriptions);
     let composed_description_expr = description_token(&composed_description);
 
-    let variant_constructor_exprs: Vec<TokenStream> = inner_entries
+    let variant_constructor_exprs: Vec<TokenStream> = entries
         .iter()
-        .map(|(wire, inner_type, _, doc)| {
-            let doc_expr = description_token(doc);
-            quote! {
-                ::frieze::__private::frieze_model::OneOfVariant::new(
-                    #wire,
-                    ::frieze::__private::frieze_model::SchemaName::new(
-                        <#inner_type as ::frieze::__private::Schema>::name()
+        .map(|entry| {
+            let wire = &entry.wire;
+            let doc_expr = description_token(&entry.doc);
+            let variant_expr = match &entry.inner {
+                Some(inner_type) => quote! {
+                    ::frieze::__private::frieze_model::OneOfVariant::new(
+                        #wire,
+                        ::frieze::__private::frieze_model::SchemaName::new(
+                            <#inner_type as ::frieze::__private::Schema>::name()
+                        )
+                        .expect("frieze: referenced schema name violates the OAS component-name pattern"),
                     )
-                    .expect("frieze: referenced schema name violates the OAS component-name pattern"),
-                )
-                .with_description(#doc_expr)
-            }
+                },
+                None => quote! {
+                    ::frieze::__private::frieze_model::OneOfVariant::unit(#wire)
+                },
+            };
+            quote! { #variant_expr.with_description(#doc_expr) }
         })
         .collect();
 
-    let has_generics = !generics.params.is_empty();
-    let struct_bound_checks: Vec<TokenStream> = inner_entries
+    // Newtype arms only: a unit variant has no inner type to bound-check
+    // or to register.
+    let newtype_entries: Vec<(&Type, proc_macro2::Span)> = entries
         .iter()
-        .map(|(_, inner_type, variant_span, _)| {
+        .filter_map(|entry| entry.inner.as_ref().map(|ty| (ty, entry.span)))
+        .collect();
+
+    let has_generics = !generics.params.is_empty();
+    let struct_bound_checks: Vec<TokenStream> = newtype_entries
+        .iter()
+        .map(|(inner_type, variant_span)| {
             // The `_assert` function carries the `IsStructSchema`
             // trait bound; calling it on `#inner_type` makes rustc
             // surface the `on_unimplemented` message attached to
@@ -458,7 +464,7 @@ fn expand_one_of(
 
     // Inner types feeding the derived `register_into` body — see the
     // emitted `impl Register` below.
-    let variant_inner_types: Vec<&Type> = inner_entries.iter().map(|(_, ty, _, _)| ty).collect();
+    let variant_inner_types: Vec<&Type> = newtype_entries.iter().map(|(ty, _)| *ty).collect();
     let register_body = register_into_body(&variant_inner_types);
     // Non-generic oneOf enum: emit one `inventory::submit!` site.
     // Generic oneOf enums produce an empty stream.
@@ -482,10 +488,10 @@ fn expand_one_of(
                 .with_description(#composed_description_expr)
             }
         }
-        // Registration contract: each `oneOf` variant carries an inner
-        // struct type; the derived `register_into` recurses into every
-        // one so adding the enum root pulls all variant-inner schemas
-        // in transitively.
+        // Registration contract: each newtype `oneOf` variant carries an
+        // inner struct type; the derived `register_into` recurses into
+        // every one so adding the enum root pulls all variant-inner
+        // schemas in transitively. Unit variants add nothing.
         impl #register_impl_generics ::frieze::__private::Register for #ident #ty_generics #register_where_clause {
             fn register_into(
                 builder: &mut ::frieze::__private::SchemasBuilder,

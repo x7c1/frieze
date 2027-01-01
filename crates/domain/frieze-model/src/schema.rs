@@ -30,14 +30,15 @@ use crate::string_enum_schema::StringEnumSchema;
 /// guard.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Schema {
-    /// A standard ("object-typed") schema with at least one property.
+    /// A standard ("object-typed") schema with zero or more properties.
     Object(ObjectSchema),
     /// A `type: string, enum: [...]` schema derived from a Rust enum
     /// whose variants are all unit variants.
     StringEnum(StringEnumSchema),
     /// A `oneOf` schema derived from an internally-tagged Rust enum (one
-    /// whose every variant is a newtype wrapping a `Schema`-implementing
-    /// struct, declared with `#[serde(tag = "...")]`).
+    /// declared with `#[serde(tag = "...")]` whose every variant is a
+    /// newtype wrapping a `Schema`-implementing struct or a unit variant,
+    /// with at least one newtype variant).
     OneOf(OneOfSchema),
     /// A scalar schema wrapping a single leaf [`PropertyType`]. Used to
     /// give primitive Rust types a `Schema` implementation so they can
@@ -47,8 +48,8 @@ pub enum Schema {
 }
 
 impl Schema {
-    /// Builds an object-typed schema, rejecting empty names, empty
-    /// property lists, and duplicate property names.
+    /// Builds an object-typed schema, rejecting empty names and
+    /// duplicate property names.
     ///
     /// Convenience wrapper around [`ObjectSchema::new`] that returns the
     /// surrounding [`Schema::Object`] variant directly so callers do not

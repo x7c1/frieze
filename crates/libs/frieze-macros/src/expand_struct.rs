@@ -4,7 +4,8 @@
 //! and computing its wire name through [`crate::rename::wire_name`], then
 //! emits the `impl Schema` that constructs a `Schema::new_object(...)` at
 //! runtime, together with the `impl Register` that walks each field
-//! type's `register_into`.
+//! type's `register_into`. A struct with no fields (`struct Empty {}`)
+//! emits an object schema with no properties.
 //!
 //! # Generic structs
 //!
@@ -46,12 +47,6 @@ pub(crate) fn expand_struct(ast: &DeriveInput) -> Result<TokenStream, syn::Error
     reject_unsupported_generic_params(&ast.generics, ident)?;
 
     let fields = named_fields(ast)?;
-    if fields.is_empty() {
-        return Err(syn::Error::new_spanned(
-            ident,
-            "frieze: struct must have at least one named field.",
-        ));
-    }
 
     let mut property_exprs = Vec::with_capacity(fields.len());
     let mut wire_entries: Vec<(Ident, String, WireSource)> = Vec::with_capacity(fields.len());

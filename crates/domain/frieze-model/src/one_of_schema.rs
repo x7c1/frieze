@@ -2,9 +2,11 @@
 //! non-empty discriminator tag and a non-empty list of variants whose
 //! `wire_name` values are all distinct.
 //!
-//! Each [`OneOfVariant`] holds the `SchemaName` of an inner struct schema
-//! that is registered separately in [`crate::Schemas`]. The cross-schema
-//! invariant — that the referenced inner schema is itself a
+//! A [`OneOfVariant`] built from a newtype variant holds the `SchemaName`
+//! of an inner struct schema that is registered separately in
+//! [`crate::Schemas`]; one built from a unit variant holds no inner schema
+//! and stands for an object made only of the tag property. The
+//! cross-schema invariant — that a referenced inner schema is itself a
 //! [`crate::Schema::Object`] (not another enum-shaped schema) — is enforced
 //! at [`crate::Schemas`]-building time, since at construction time we do
 //! not yet know which sibling schemas have been registered.
@@ -17,13 +19,14 @@ use crate::schema_name::SchemaName;
 ///
 /// - `wire_name` is the tag value that distinguishes this variant on the
 ///   wire. In OAS output it appears as the `const`-style `enum: [<wire_name>]`
-///   constraint on the synthesized tag property inside each `allOf` arm.
-///   The constructor of [`OneOfSchema`] rejects empty `wire_name` values
-///   and duplicates across the variants of one schema.
+///   constraint on the synthesized tag property of each arm. The
+///   constructor of [`OneOfSchema`] rejects empty `wire_name` values and
+///   duplicates across the variants of one schema.
 /// - `inner` is the schema name of the newtype's inner struct, used as the
-///   target of the `$ref` inside the same `allOf` arm. The build-time
-///   transitive-closure check verifies that the referenced schema is
-///   registered **and** is a struct schema (`Schema::Object`).
+///   target of the `$ref` inside the arm's `allOf`, or `None` for a unit
+///   variant, whose arm is the tag-property object alone. When present,
+///   the build-time transitive-closure check verifies that the referenced
+///   schema is registered **and** is a struct schema (`Schema::Object`).
 /// - `description` is the optional per-variant doc comment. OAS has no
 ///   per-variant description slot in `oneOf`, so the rendering side
 ///   composes this into the enclosing schema's `description` as a bullet
@@ -34,19 +37,30 @@ use crate::schema_name::SchemaName;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OneOfVariant {
     pub wire_name: String,
-    pub inner: SchemaName,
+    pub inner: Option<SchemaName>,
     pub description: Option<String>,
 }
 
 impl OneOfVariant {
-    /// Builds a variant with no description; the description can be added
-    /// later through [`OneOfVariant::with_description`]. The inner
-    /// reference is taken as already-validated by [`SchemaName::new`] at
-    /// the call site.
+    /// Builds a variant wrapping an inner struct schema, with no
+    /// description; the description can be added later through
+    /// [`OneOfVariant::with_description`]. The inner reference is taken as
+    /// already-validated by [`SchemaName::new`] at the call site.
     pub fn new(wire_name: impl Into<String>, inner: SchemaName) -> Self {
         Self {
             wire_name: wire_name.into(),
-            inner,
+            inner: Some(inner),
+            description: None,
+        }
+    }
+
+    /// Builds a variant with no inner schema — a unit variant, written on
+    /// the wire as an object holding only the tag property — with no
+    /// description.
+    pub fn unit(wire_name: impl Into<String>) -> Self {
+        Self {
+            wire_name: wire_name.into(),
+            inner: None,
             description: None,
         }
     }
@@ -221,6 +235,31 @@ mod tests {
             .unwrap()
             .with_description(Some("  \n ".into()));
         assert_eq!(schema.description, None);
+    }
+
+    #[test]
+    fn unit_variant_has_no_inner() {
+        let v = OneOfVariant::unit("Ping");
+        assert_eq!(v.wire_name, "Ping");
+        assert_eq!(v.inner, None);
+        assert_eq!(v.description, None);
+    }
+
+    #[test]
+    fn rejects_duplicate_wire_names_between_unit_and_newtype() {
+        let err = OneOfSchema::new(
+            "Event",
+            "kind",
+            vec![variant("Ping", "PingData"), OneOfVariant::unit("Ping")],
+        )
+        .unwrap_err();
+        assert_eq!(
+            err,
+            Error::DuplicateVariantValue {
+                schema: "Event".into(),
+                value: "Ping".into(),
+            }
+        );
     }
 
     #[test]

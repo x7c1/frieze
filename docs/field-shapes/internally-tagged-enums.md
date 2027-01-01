@@ -1,10 +1,10 @@
 # Internally-tagged enums
 
-A Rust enum whose every variant is a **newtype wrapping a
-`Schema`-implementing struct** and that carries
-`#[serde(tag = "<discriminator>")]` derives an OAS `oneOf` schema with
-a top-level `discriminator` block. This is the single supported form
-for data-carrying enums.
+A Rust enum that carries `#[serde(tag = "<discriminator>")]` and whose
+every variant is either a **newtype wrapping a `Schema`-implementing
+struct** or a **unit variant** (with at least one newtype variant)
+derives an OAS `oneOf` schema with a top-level `discriminator` block.
+This is the single supported form for data-carrying enums.
 
 ```rust
 use frieze::Schema;
@@ -55,6 +55,55 @@ property to the variant's wire name. The two-step `allOf` keeps the
 inner struct schema reusable elsewhere (a flat inline-merged shape
 would prevent it).
 
+## Unit variants
+
+A unit variant may be mixed with newtype variants, in any declaration
+order. serde writes it as an object holding only the tag
+(`{"kind": "Ping"}`), so its arm is the synthetic tag-property object
+alone — the same object a newtype arm puts second in its `allOf` —
+with no `allOf` and no `$ref`:
+
+```rust
+#[derive(Schema, Serialize, Deserialize)]
+#[serde(tag = "kind")]
+enum Event {
+    Login(LoginData),
+    Ping,
+}
+```
+
+Renders as:
+
+```yaml
+Event:
+  oneOf:
+    - allOf:
+        - $ref: '#/components/schemas/LoginData'
+        - type: object
+          required: [kind]
+          properties:
+            kind:
+              type: string
+              enum: [Login]
+    - type: object
+      required: [kind]
+      properties:
+        kind:
+          type: string
+          enum: [Ping]
+  discriminator:
+    propertyName: kind
+```
+
+A unit variant takes its wire name, joins the uniqueness check, and
+contributes its doc comment to the enum's description exactly as a
+newtype variant does. It references no schema, so it adds nothing to
+register. The shape is identical under both OAS 3.0 and 3.1.
+
+An enum made only of unit variants is not an internally-tagged enum:
+drop the `tag` attribute to emit it as a string enum (see the table
+below).
+
 ## `discriminator.mapping` is deliberately omitted
 
 The `discriminator` block emits `propertyName` only. The optional
@@ -62,7 +111,7 @@ The `discriminator` block emits `propertyName` only. The optional
 inner schema (e.g. `LoginData`), a strict reader would dispatch on the
 tag value and then validate the payload against `LoginData` alone —
 bypassing the `enum: [<wire_name>]` constraint that frieze synthesises
-in the `allOf` arm. Omitting `mapping` makes readers shape-match
+in each arm. Omitting `mapping` makes readers shape-match
 across the arms instead, so the tag-value constraint stays strict on
 the wire. The shape is identical under both OAS 3.0 and 3.1.
 
@@ -126,8 +175,8 @@ applies unchanged when `U` is an internally-tagged enum.
 |---------------------------------------------------------------------------|-------------------------------------------------------------------------|
 | Unit-only enum (no tag)                                                   | string-enum schema                                                      |
 | Internally-tagged enum, every variant a newtype-of-Schema-struct          | `oneOf` schema with `discriminator.propertyName`                        |
+| Internally-tagged enum mixing newtype-of-struct and unit variants         | `oneOf` schema; each unit arm is the tag-property object alone          |
 | Data-carrying variants without `#[serde(tag = "...")]`                    | compile error — `tag` attribute is required                             |
-| `#[serde(tag = "...")]` mixed with a unit variant                         | compile error — every variant must be a newtype-of-struct               |
 | Newtype inner is a primitive (`String`, `i64`, etc.)                      | compile error — inner must be a struct that implements `Schema`         |
 | Newtype inner is `Vec<T>` / `Option<T>` / `Maybe<T>`                      | compile error — inner must be a struct that implements `Schema`         |
 | Newtype inner is itself a Schema-deriving enum (string-enum / `oneOf`)    | compile error via the `IsStructSchema` bound (rustc surfaces the diagnostic message) |
@@ -136,6 +185,7 @@ applies unchanged when `U` is an internally-tagged enum.
 | `#[serde(untagged)]`                                                      | compile error                                                           |
 | `#[serde(tag = "...", content = "...")]` (adjacent tagging)               | compile error                                                           |
 | Unit-only enum with an explicit `#[serde(tag = "...")]`                   | compile error — drop the attribute to emit a string-enum schema         |
+| `#[serde(other)]` on a variant                                            | compile error                                                           |
 | Empty enum (`enum Empty {}`)                                              | compile error — no inhabitants to enumerate                             |
 
 ## Tag-vs-field collision is the user's responsibility

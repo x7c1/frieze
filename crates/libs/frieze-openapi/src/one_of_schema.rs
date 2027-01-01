@@ -1,9 +1,11 @@
 //! The "internally-tagged `oneOf` schema" arm of the [`crate::SchemaObject`]
 //! sum.
 //!
-//! On the OAS wire this renders, per arm, as
+//! On the OAS wire this renders, per arm with an inner schema, as
 //! `allOf: [ {$ref: <inner>}, {type: object, required: [<tag>], properties: {<tag>: {type: string, enum: [<wire_name>]}}} ]`,
-//! with a sibling `discriminator: {propertyName: <tag>}` block on the
+//! and, per arm without one (a unit variant), as the tag-property object
+//! `{type: object, required: [<tag>], properties: {<tag>: {type: string, enum: [<wire_name>]}}}`
+//! alone, with a sibling `discriminator: {propertyName: <tag>}` block on the
 //! enclosing schema. The `discriminator.mapping` block is deliberately
 //! omitted — see the rationale on the versioned emitter in the
 //! `serialize` module. The canonical key order within a `oneOf` schema
@@ -16,19 +18,23 @@ use serde::{Deserialize, Serialize};
 ///
 /// `inner_reference` is the JSON pointer used as the `$ref` target in the
 /// `allOf` arm — pre-formatted as `#/components/schemas/<Name>` by the
-/// caller. `wire_name` is the tag value emitted in the synthesized
-/// `enum: [<wire_name>]` constraint inside the same `allOf` arm.
+/// caller — or `None` for an arm with no inner schema (a unit variant),
+/// which renders as the tag-property object alone, with no `allOf` and no
+/// `$ref`. `wire_name` is the tag value emitted in the synthesized
+/// `enum: [<wire_name>]` constraint of the same arm.
 ///
 /// The derived `Serialize` / `Deserialize` here are the canonical
 /// (version-neutral) form used when this type rides inside a dumped or
 /// round-tripped [`crate::Document`] / [`crate::Components`]; the OAS
-/// arm rendering (the `allOf: [{$ref}, {tag-property object}]` shape)
-/// is produced by the versioned emitter in the `serialize` module,
-/// which composes each arm itself rather than serializing this struct.
+/// arm rendering (the `allOf: [{$ref}, {tag-property object}]` shape, or
+/// the tag-property object alone) is produced by the versioned emitter in
+/// the `serialize` module, which composes each arm itself rather than
+/// serializing this struct.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct OneOfVariant {
     pub wire_name: String,
-    pub inner_reference: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub inner_reference: Option<String>,
 }
 
 /// The "oneOf schema" variant carried by [`crate::SchemaObject`].

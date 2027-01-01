@@ -101,7 +101,7 @@ fn canonical_one_of_serializes_as_tag_and_variants() {
         "kind",
         vec![OneOfVariant {
             wire_name: "Login".to_string(),
-            inner_reference: "#/components/schemas/LoginData".to_string(),
+            inner_reference: Some("#/components/schemas/LoginData".to_string()),
         }],
     );
     let expected = "\
@@ -111,6 +111,25 @@ variants:
   inner_reference: '#/components/schemas/LoginData'
 ";
     assert_eq!(render(&schema), expected);
+}
+
+#[test]
+fn canonical_one_of_omits_inner_reference_of_an_arm_without_one() {
+    let schema = OneOfSchema::new(
+        "kind",
+        vec![OneOfVariant {
+            wire_name: "Ping".to_string(),
+            inner_reference: None,
+        }],
+    );
+    let expected = "\
+tag: kind
+variants:
+- wire_name: Ping
+";
+    assert_eq!(render(&schema), expected);
+    let back: OneOfSchema = yaml::from_str(expected).expect("canonical form must parse back");
+    assert_eq!(back, schema);
 }
 
 #[test]
@@ -127,7 +146,7 @@ fn canonical_components_dump_round_trips_every_variant() {
             "kind",
             vec![OneOfVariant {
                 wire_name: "Login".to_string(),
-                inner_reference: "#/components/schemas/LoginData".to_string(),
+                inner_reference: Some("#/components/schemas/LoginData".to_string()),
             }],
         )),
     );

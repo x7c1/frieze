@@ -1,4 +1,5 @@
-//! A validated object schema: a non-empty name plus at least one property.
+//! A validated object schema: a non-empty name plus a list of properties
+//! (possibly empty) with distinct names.
 
 use indexmap::IndexMap;
 
@@ -9,7 +10,9 @@ use crate::property_name::PropertyName;
 use crate::schema_name::SchemaName;
 
 /// A standard ("object-typed") schema in its validated form: a non-empty
-/// name plus at least one property, with no duplicate property names.
+/// name plus zero or more properties, with no duplicate property names.
+/// An empty property list stands for a struct with no fields, which serde
+/// writes as `{}`.
 ///
 /// Properties are stored in declaration order (the order passed to
 /// [`ObjectSchema::new`]).
@@ -32,15 +35,11 @@ pub struct ObjectSchema {
 }
 
 impl ObjectSchema {
-    /// Builds an object schema, rejecting empty names, empty property
-    /// lists, and duplicate property names. The description is
-    /// initialized to `None`; use [`ObjectSchema::with_description`] to
-    /// attach one.
+    /// Builds an object schema, rejecting empty names and duplicate
+    /// property names. The description is initialized to `None`; use
+    /// [`ObjectSchema::with_description`] to attach one.
     pub fn new(name: impl Into<String>, properties: Vec<Property>) -> Result<Self, Error> {
         let name = SchemaName::new(name)?;
-        if properties.is_empty() {
-            return Err(Error::NoProperties(name.into_string()));
-        }
         let mut map: IndexMap<PropertyName, Property> = IndexMap::with_capacity(properties.len());
         for property in properties {
             let key = property.name.clone();
@@ -82,9 +81,9 @@ mod tests {
     }
 
     #[test]
-    fn rejects_no_properties() {
-        let err = ObjectSchema::new("User", vec![]).unwrap_err();
-        assert_eq!(err, Error::NoProperties("User".into()));
+    fn accepts_no_properties() {
+        let schema = ObjectSchema::new("Empty", vec![]).unwrap();
+        assert!(schema.properties.is_empty());
     }
 
     #[test]
