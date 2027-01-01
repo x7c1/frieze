@@ -5,10 +5,10 @@ use frieze_model::{
     primitive_property_type_for, Error, PropertyType, Schema as ModelSchema, SchemaName, Schemas,
 };
 
-/// Confirms each `oneOf` variant's inner reference resolves to a
-/// [`ModelSchema::Object`]. Pointing a oneOf arm at a string-enum or
-/// another oneOf would break the internal-tagged shape — the synthesized
-/// tag field has nothing to merge into.
+/// Confirms each `oneOf` variant's inner reference, where it has one,
+/// resolves to a [`ModelSchema::Object`]. Pointing a oneOf arm at a
+/// string-enum or another oneOf would break the internal-tagged shape —
+/// the synthesized tag field has nothing to merge into.
 pub(super) fn check_one_of_variants_target_struct_schemas(
     schema: &ModelSchema,
     schemas: &Schemas,
@@ -20,7 +20,10 @@ pub(super) fn check_one_of_variants_target_struct_schemas(
         }
     };
     for variant in &one_of.variants {
-        let target = match schemas.by_name.get(&variant.inner) {
+        let Some(inner) = &variant.inner else {
+            continue;
+        };
+        let target = match schemas.by_name.get(inner) {
             Some(t) => t,
             // Missing references are already caught by
             // `first_unresolved_in_schema`; defensive `continue` so this
@@ -33,7 +36,7 @@ pub(super) fn check_one_of_variants_target_struct_schemas(
                 return Err(Error::OneOfVariantInnerNotStruct {
                     schema: one_of.name.as_str().to_string(),
                     variant: variant.wire_name.clone(),
-                    inner: variant.inner.clone(),
+                    inner: inner.clone(),
                 });
             }
         }
@@ -62,9 +65,9 @@ pub(super) fn first_unresolved_in_schema<'a>(
         // String-enum schemas carry no property references; nothing to walk.
         ModelSchema::StringEnum(_) => None,
         ModelSchema::OneOf(one_of) => {
-            for variant in &one_of.variants {
-                if !schemas.by_name.contains_key(&variant.inner) {
-                    return Some(&variant.inner);
+            for inner in one_of.variants.iter().filter_map(|v| v.inner.as_ref()) {
+                if !schemas.by_name.contains_key(inner) {
+                    return Some(inner);
                 }
             }
             None

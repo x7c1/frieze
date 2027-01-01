@@ -7,6 +7,20 @@ Field types that are themselves `Schema`-deriving structs are emitted as
 unit-variant enum is also a valid field type; it rides on the same
 `$ref` transit path (see [Unit-variant enums](unit-variant-enums.md)).
 
+## Struct shapes
+
+| Shape                                                  | Status                                                                  |
+|--------------------------------------------------------|-------------------------------------------------------------------------|
+| Named struct (`struct User { id: i64 }`)               | object schema with one property per field                               |
+| Named struct with no fields (`struct Empty {}`)        | `type: object` with no `properties` and no `required` (serde writes `{}`); may be the inner of an internally-tagged newtype variant |
+| Unit struct (`struct Empty;`)                          | compile error — serde writes it as `null`, not as an object             |
+| Tuple struct (`struct Id(i64);`)                       | compile error                                                           |
+
+The omission of the empty `properties` and `required` keys follows the
+[empty-container rule](../output-ordering/README.md#empty-containers-are-omitted).
+
+## Topics
+
 The specification is split by topic:
 
 | Document                                                 | Topic                                                                                            |

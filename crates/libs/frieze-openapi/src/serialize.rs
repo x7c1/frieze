@@ -462,11 +462,13 @@ impl Serialize for Versioned<'_, StringEnumSchema> {
 /// `description, oneOf, discriminator` (with `description` emitted
 /// only when present). Identical under OAS 3.0 and 3.1.
 ///
-/// Each `oneOf` arm renders as
+/// Each `oneOf` arm with an inner schema renders as
 /// `{allOf: [{$ref: <inner_reference>}, {type: object, required: [<tag>],
 /// properties: {<tag>: {type: string, enum: [<wire_name>]}}}]}` so that
 /// readers must shape-match both the inner struct schema and the
-/// discriminator-property constraint. The enclosing schema's
+/// discriminator-property constraint. An arm without one (a unit
+/// variant) renders as the tag-property object alone, with no `allOf`
+/// and no `$ref`. The enclosing schema's
 /// `discriminator` block only carries `propertyName` — the optional
 /// `mapping` block is deliberately omitted (a `mapping` that pointed at
 /// `inner_reference` would let a reader bypass the `enum: [<wire_name>]`
@@ -488,7 +490,7 @@ impl Serialize for Versioned<'_, OneOfSchema> {
 }
 
 /// Adapter that serializes the variant list as a sequence of
-/// synthesized `allOf` arms.
+/// synthesized arms.
 struct OneOfArms<'a> {
     schema: &'a OneOfSchema,
 }
@@ -509,7 +511,9 @@ impl Serialize for OneOfArms<'_> {
     }
 }
 
-/// One `allOf` arm — `[{$ref}, {synthetic tag-property object}]`.
+/// One `oneOf` arm — `{allOf: [{$ref}, {synthetic tag-property object}]}`
+/// when the variant has an inner schema, or the synthetic tag-property
+/// object alone when it has none.
 struct OneOfArm<'a> {
     tag: &'a str,
     variant: &'a OneOfVariant,
@@ -520,21 +524,30 @@ impl Serialize for OneOfArm<'_> {
     where
         S: Serializer,
     {
-        let mut arm = serializer.serialize_map(Some(1))?;
-        arm.serialize_entry(
-            "allOf",
-            &AllOfPair {
-                tag: self.tag,
-                variant: self.variant,
-            },
-        )?;
-        arm.end()
+        let tag_object = TagPropertyObject {
+            tag: self.tag,
+            wire_name: &self.variant.wire_name,
+        };
+        match &self.variant.inner_reference {
+            Some(reference) => {
+                let mut arm = serializer.serialize_map(Some(1))?;
+                arm.serialize_entry(
+                    "allOf",
+                    &AllOfPair {
+                        reference,
+                        tag_object,
+                    },
+                )?;
+                arm.end()
+            }
+            None => tag_object.serialize(serializer),
+        }
     }
 }
 
 struct AllOfPair<'a> {
-    tag: &'a str,
-    variant: &'a OneOfVariant,
+    reference: &'a str,
+    tag_object: TagPropertyObject<'a>,
 }
 
 impl Serialize for AllOfPair<'_> {
@@ -544,12 +557,9 @@ impl Serialize for AllOfPair<'_> {
     {
         let mut seq = serializer.serialize_seq(Some(2))?;
         seq.serialize_element(&RefObject {
-            reference: &self.variant.inner_reference,
+            reference: self.reference,
         })?;
-        seq.serialize_element(&TagPropertyObject {
-            tag: self.tag,
-            wire_name: &self.variant.wire_name,
-        })?;
+        seq.serialize_element(&self.tag_object)?;
         seq.end()
     }
 }
@@ -909,11 +919,11 @@ oneOf:
             vec![
                 OneOfVariant {
                     wire_name: "Login".to_string(),
-                    inner_reference: "#/components/schemas/LoginData".to_string(),
+                    inner_reference: Some("#/components/schemas/LoginData".to_string()),
                 },
                 OneOfVariant {
                     wire_name: "Logout".to_string(),
-                    inner_reference: "#/components/schemas/LogoutData".to_string(),
+                    inner_reference: Some("#/components/schemas/LogoutData".to_string()),
                 },
             ],
         );
@@ -947,12 +957,54 @@ discriminator:
     }
 
     #[test]
+    fn one_of_schema_renders_arm_without_inner_as_tag_object_alone() {
+        let schema = OneOfSchema::new(
+            "kind",
+            vec![
+                OneOfVariant {
+                    wire_name: "Login".to_string(),
+                    inner_reference: Some("#/components/schemas/LoginData".to_string()),
+                },
+                OneOfVariant {
+                    wire_name: "Ping".to_string(),
+                    inner_reference: None,
+                },
+            ],
+        );
+        let expected = "\
+oneOf:
+- allOf:
+  - $ref: '#/components/schemas/LoginData'
+  - type: object
+    required:
+    - kind
+    properties:
+      kind:
+        type: string
+        enum:
+        - Login
+- type: object
+  required:
+  - kind
+  properties:
+    kind:
+      type: string
+      enum:
+      - Ping
+discriminator:
+  propertyName: kind
+";
+        assert_eq!(render(&schema, Version::V3_0), expected);
+        assert_eq!(render(&schema, Version::V3_1), expected);
+    }
+
+    #[test]
     fn one_of_schema_with_description_emits_description_first() {
         let schema = OneOfSchema::new(
             "kind",
             vec![OneOfVariant {
                 wire_name: "Only".to_string(),
-                inner_reference: "#/components/schemas/Only".to_string(),
+                inner_reference: Some("#/components/schemas/Only".to_string()),
             }],
         )
         .with_description(Some("An internally-tagged enum.".to_string()));
@@ -993,7 +1045,7 @@ enum:
             "kind",
             vec![OneOfVariant {
                 wire_name: "X".to_string(),
-                inner_reference: "#/components/schemas/X".to_string(),
+                inner_reference: Some("#/components/schemas/X".to_string()),
             }],
         ));
 

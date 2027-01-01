@@ -84,15 +84,19 @@ fn to_openapi(schema: &Schema) -> Option<SchemaObject> {
 /// The macro side has already composed any per-variant docs into the
 /// enum-level description (mirroring the unit-variant enum's behaviour),
 /// so the rendering side only consumes the variant's `wire_name` and
-/// `inner` reference. The `inner_reference` is pre-formatted here so the
-/// emitter does not need to know the JSON-pointer convention.
+/// optional `inner` reference. The `inner_reference` is pre-formatted here
+/// so the emitter does not need to know the JSON-pointer convention; a
+/// variant without an inner schema (a unit variant) keeps `None`.
 fn one_of_from_model(one_of: &frieze_model::OneOfSchema) -> OneOfSchema {
     let variants: Vec<OneOfVariant> = one_of
         .variants
         .iter()
         .map(|variant| OneOfVariant {
             wire_name: variant.wire_name.clone(),
-            inner_reference: format!("#/components/schemas/{}", variant.inner.as_str()),
+            inner_reference: variant
+                .inner
+                .as_ref()
+                .map(|inner| format!("#/components/schemas/{}", inner.as_str())),
         })
         .collect();
     OneOfSchema::new(one_of.tag.clone(), variants).with_description(one_of.description.clone())
@@ -110,10 +114,13 @@ fn object_schema_from_model(schema: &frieze_model::ObjectSchema) -> ObjectSchema
             required.push(name.as_str().to_string());
         }
     }
+    // A struct with no fields leaves `properties` out entirely rather
+    // than emitting `properties: {}` (the empty-container rule).
+    let properties = (!properties.is_empty()).then_some(properties);
     ObjectSchema {
         ty: Some(SchemaType::Object),
         description: schema.description.clone(),
-        properties: Some(properties),
+        properties,
         required,
         ..ObjectSchema::empty()
     }

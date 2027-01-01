@@ -47,9 +47,10 @@ use crate::string_enum_schema::StringEnumSchema;
 #[serde(untagged)]
 pub enum SchemaObject {
     /// A `oneOf` schema with a top-level `discriminator` block, derived
-    /// from an internally-tagged Rust enum (one whose every variant is
-    /// a newtype wrapping a `Schema`-implementing struct, declared with
-    /// `#[serde(tag = "...")]`).
+    /// from an internally-tagged Rust enum (one declared with
+    /// `#[serde(tag = "...")]` whose every variant is a newtype wrapping
+    /// a `Schema`-implementing struct or a unit variant, with at least
+    /// one newtype variant).
     OneOf(OneOfSchema),
     /// A `type: string` schema whose `enum` array enumerates the allowed
     /// values. Derived from a Rust enum whose variants are all unit

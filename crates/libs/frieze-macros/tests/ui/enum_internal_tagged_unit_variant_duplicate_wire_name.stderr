@@ -1,0 +1,5 @@
+error: frieze: variant `Pong` renames to "Pong" via the Rust identifier, which conflicts with variant `Ping` (also renames to "Pong" via `#[serde(rename = "...")]`). Each variant must have a unique wire name.
+  --> tests/ui/enum_internal_tagged_unit_variant_duplicate_wire_name.rs:19:5
+   |
+19 |     Pong,
+   |     ^^^^

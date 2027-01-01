@@ -79,19 +79,26 @@ between OAS versions:
 
 Containers that would serialise as empty collections are omitted from
 the output rather than emitted as `[]` or `{}`. The concrete rule today
-covers an object schema's `required`: when no fields are required,
-`required:` is absent entirely (no `required: []` line).
+covers an object schema's `required` and `properties`:
+
+- when no fields are required, `required:` is absent entirely (no
+  `required: []` line);
+- when a struct has no fields (`struct Empty {}`), `properties:` is
+  absent as well (no `properties: {}` line), so the schema renders as
+  `type: object` (plus its `description`, when present).
 
 YAML rendering goes through the handwritten `Serialize` impl on
 `ObjectSchema` in `frieze-openapi` (with sibling handwritten impls on
 `StringEnumSchema` and `OneOfSchema`), which walks the sum-typed
 `SchemaObject` and emits map keys in the canonical order. The impl
 applies the empty-check on `required` before writing it to the output.
-When changing the omission rule, update the handwritten `Serialize`
+`properties` is left unset (`None`) by the boundary conversion in
+`frieze-usecase` when the struct has no fields, so the emitter has no
+`properties` key to write. When changing the omission rule, update the handwritten `Serialize`
 impl — frieze produces YAML and JSON through the same serde path.
 
-Reason for the rule: `required: []` is technically valid OAS but
-noisy and easy to misread as "no required fields known" vs. "this is
+Reason for the rule: `required: []` (likewise `properties: {}`) is
+technically valid OAS but noisy and easy to misread as "no required fields known" vs. "this is
 just an empty list"; omitting it removes the ambiguity.
 
 ## Example

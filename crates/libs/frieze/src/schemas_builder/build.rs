@@ -26,9 +26,10 @@ impl SchemasBuilder {
     /// the defensive guarantee at the model layer when a `Schemas`
     /// value is built outside the use-case-layer builder.
     ///
-    /// In addition, each `oneOf` variant's inner reference must point at
-    /// a struct schema (`Schema::Object`); pointing at another enum
-    /// schema (`Schema::StringEnum` or `Schema::OneOf`) is rejected
+    /// In addition, each `oneOf` variant's inner reference, where it has
+    /// one (unit variants have none), must point at a struct schema
+    /// (`Schema::Object`); pointing at another enum schema
+    /// (`Schema::StringEnum` or `Schema::OneOf`) is rejected
     /// with [`Error::OneOfVariantInnerNotStruct`] because the
     /// synthesized tag field must merge into an object body, not into a
     /// scalar-shaped or already-discriminated value.
