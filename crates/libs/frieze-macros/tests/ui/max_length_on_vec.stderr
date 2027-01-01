@@ -1,0 +1,5 @@
+error: frieze: `#[frieze(max_length = ...)]` requires a field whose schema is a plain `type: string`, but `Vec<String>` renders as `type: array`. `max_length` is accepted on `String`, on `Box` / `Rc` / `Arc` of `String`, and on `Option<...>` / `Maybe<...>` of those.
+ --> tests/ui/max_length_on_vec.rs:6:11
+  |
+6 |     tags: Vec<String>,
+  |           ^^^^^^^^^^^

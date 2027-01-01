@@ -30,14 +30,17 @@ the custom YAML emitter; each schema kind shows the subset of keys
 that apply.
 
 ```
-$ref, type, description, format, minimum, items, required,
-properties, allOf, oneOf, discriminator, nullable (3.0 only), enum
+$ref, type, description, format, minimum, maxLength, items,
+required, properties, allOf, oneOf, discriminator, nullable (3.0 only),
+enum
 ```
 
 Per-kind visibility:
 
 - **object schema**: `type, description, required, properties`
-- **scalar property**: `type, description, format, minimum, nullable`
+- **scalar property**: `type, description, format, minimum, maxLength,
+  nullable` (`maxLength` only on a string property carrying
+  [`#[frieze(max_length = ...)]`](../field-shapes/max-length.md))
 - **array property**: `type, description, items, nullable`
 - **wrapper schema** (the schema that wraps a `$ref` in `allOf` /
   `oneOf`): `description, allOf, oneOf, nullable`
@@ -54,9 +57,10 @@ Per-kind visibility:
   signal is not buried under what is usually the longest key. A
   reader sees "which keys are mandatory" before working through
   the property list.
-- `format`, `minimum`, `items` are the type-specific elaboration
-  keys; they come after `description` because they only refine the
-  scalar / array shape.
+- `format`, `minimum`, `maxLength`, `items` are the type-specific
+  elaboration keys; they come after `description` because they only
+  refine the scalar / array shape. A bounded string therefore reads
+  `type: string` and its description first, then the bound.
 - `allOf`, `oneOf`, `nullable` are composition / nullability tail
   keys; they trail the type and its description.
 - `enum` is the string-enum tail key; the values list reads

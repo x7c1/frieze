@@ -86,6 +86,7 @@ pub use schemas_builder::SchemasBuilder;
 #[cfg(feature = "inventory")]
 mod inventory;
 
+mod max_length_target;
 mod naming;
 
 /// Wrapper macro used by `#[derive(Schema)]` to submit a non-generic
@@ -203,6 +204,10 @@ pub mod __private {
     // bodies to fold `module_path!()` against the namespace set
     // populated by `#[frieze(namespace)]`.
     pub use crate::naming::compose_schema_name;
+
+    // Compile-time gate used by `#[derive(Schema)]` for a field that
+    // carries `#[frieze(max_length = ...)]`.
+    pub use crate::max_length_target::{assert_max_length_target, MaxLengthTarget};
 
     // The `inventory` crate re-export is only available when the
     // feature is enabled; the wrapper macros above branch on the same

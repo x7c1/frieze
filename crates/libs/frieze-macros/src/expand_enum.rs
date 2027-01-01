@@ -60,6 +60,7 @@ use syn::spanned::Spanned;
 use syn::{DataEnum, DeriveInput, Fields, GenericParam, Generics, Ident, Type, Variant};
 
 use crate::doc::{compose_enum_description, description_token, parse_doc_attrs};
+use crate::frieze_attr::reject_attrs;
 use crate::register::{inventory_submit_token, register_into_body};
 use crate::rename::{
     check_unique_wire_names, rename_all_from_scan, wire_name, RenameAll, RenameTarget, WireSource,
@@ -97,6 +98,13 @@ pub(crate) fn expand_enum(ast: &DeriveInput, data: &DataEnum) -> Result<TokenStr
 
     let container_scan = scan_serde_attrs(&ast.attrs, SerdePosition::EnumContainer)?;
     let container_rule = rename_all_from_scan(&container_scan)?;
+    reject_attrs(&ast.attrs, "an enum")?;
+    for variant in &data.variants {
+        reject_attrs(&variant.attrs, "an enum variant")?;
+        for field in &variant.fields {
+            reject_attrs(&field.attrs, "the field of an enum variant")?;
+        }
+    }
 
     // Classify every variant up-front. Struct variants and tuple
     // variants with multiple fields fail here regardless of tag mode.

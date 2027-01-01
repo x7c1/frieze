@@ -1,0 +1,5 @@
+error: frieze: `#[frieze(...)]` is not supported on an enum variant; it is only accepted on a field of a named struct deriving `Schema`, as `#[frieze(max_length = <usize expression>)]`.
+ --> tests/ui/frieze_attr_on_enum_variant.rs:5:5
+  |
+5 |     #[frieze(max_length = 10)]
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^^^

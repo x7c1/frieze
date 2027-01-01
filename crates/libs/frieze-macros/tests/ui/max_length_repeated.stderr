@@ -1,0 +1,5 @@
+error: frieze: `max_length` is specified more than once on this field; keep one.
+ --> tests/ui/max_length_repeated.rs:5:31
+  |
+5 |     #[frieze(max_length = 10, max_length = 20)]
+  |                               ^^^^^^^^^^^^^^^

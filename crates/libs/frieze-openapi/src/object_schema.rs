@@ -1,8 +1,9 @@
 //! The "object schema" half of the [`crate::SchemaObject`] sum.
 //!
 //! This carries every OAS Schema Object key the per-property renderer
-//! produces: `$ref`, `type`, `description`, `format`, `minimum`, `items`,
-//! `required`, `properties`, `allOf`, `oneOf`, `nullable`. It is used
+//! produces: `$ref`, `type`, `description`, `format`, `minimum`,
+//! `maxLength`, `items`, `required`, `properties`, `allOf`, `oneOf`,
+//! `nullable`. It is used
 //! both for top-level object schemas (with `properties` / `required`
 //! populated) and for the inner per-property and per-`oneOf`/-`allOf`/
 //! -`items` sub-schemas, which leave `properties` empty and populate
@@ -18,8 +19,8 @@ use crate::schema_type::SchemaType;
 /// `properties` uses [`IndexMap`] to preserve declaration order.
 ///
 /// The field order in this struct mirrors the canonical YAML output order
-/// (`$ref`, `type`, `description`, `format`, `minimum`, `items`,
-/// `required`, `properties`, `allOf`, `oneOf`, `nullable`) so
+/// (`$ref`, `type`, `description`, `format`, `minimum`, `maxLength`,
+/// `items`, `required`, `properties`, `allOf`, `oneOf`, `nullable`) so
 /// contributors can predict the output shape by reading the struct.
 ///
 /// A schema object set to a `$ref` is a *reference schema*: `reference`
@@ -71,6 +72,9 @@ pub struct ObjectSchema {
     /// losslessly through `i64`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub minimum: Option<f64>,
+    /// Upper bound on the length of a string value (`maxLength`).
+    #[serde(default, rename = "maxLength", skip_serializing_if = "Option::is_none")]
+    pub max_length: Option<u64>,
     /// Element schema for array types. Boxed because [`ObjectSchema`]
     /// references itself recursively here (an array's items are themselves
     /// schema objects).

@@ -81,6 +81,11 @@ schema:
 | `Option<Vec<T>>`    | `{type: array, items: ..., nullable: true}`            | `{type: [array, "null"], items: ...}`             |
 | `Vec<Option<T>>`    | items carry `nullable: true`                           | items carry `type: [<base>, "null"]`              |
 
+A string bound from [`#[frieze(max_length = ...)]`](../field-shapes/max-length.md)
+sits on the same string schema under both versions:
+`{type: string, maxLength: N, nullable: true}` under 3.0,
+`{type: [string, "null"], maxLength: N}` under 3.1.
+
 ### Nullable nested references
 
 | Rust shape                      | OAS 3.0                                       | OAS 3.1                                            |
@@ -116,8 +121,9 @@ the table above.
 
 ### Internally-tagged enums are version-agnostic
 
-An internally-tagged enum (`#[serde(tag = "...")]` with every variant
-a newtype of a `Schema`-implementing struct) derives a `oneOf` schema
+An internally-tagged enum (`#[serde(tag = "...")]` whose variants are
+newtypes of `Schema`-implementing structs or unit variants, with at
+least one newtype variant) derives a `oneOf` schema
 with a top-level `discriminator: {propertyName: <tag>}` block. The
 shape is identical under both OAS 3.0 and 3.1. A nullable
 `oneOf` reference (`Option<EnumType>` field) reuses the same

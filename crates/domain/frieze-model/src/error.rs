@@ -26,6 +26,17 @@ pub enum Error {
     EmptyVariantValue(String),
     #[error("schema `{schema}` declares duplicate property `{property}`")]
     DuplicateProperty { schema: String, property: String },
+    /// A maximum length was attached to a property whose value is not
+    /// a plain string (see [`crate::Property::with_max_length`]).
+    ///
+    /// Unreachable through `#[derive(Schema)]`, which rejects
+    /// `#[frieze(max_length = ...)]` on any other field type at compile
+    /// time; only a hand-assembled [`crate::Property`] can raise it.
+    #[error(
+        "property `{property}` has a maximum length, but its value is not \
+         a plain string; `maxLength` applies to `type: string` only"
+    )]
+    MaxLengthOnNonStringProperty { property: String },
     #[error("schema `{0}` was added more than once")]
     DuplicateSchema(SchemaName),
     /// Two schemas were registered under the same name but with

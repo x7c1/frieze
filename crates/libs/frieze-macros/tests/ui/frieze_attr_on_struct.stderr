@@ -1,0 +1,5 @@
+error: frieze: `#[frieze(...)]` is not supported on a struct; it is only accepted on a field of a named struct deriving `Schema`, as `#[frieze(max_length = <usize expression>)]`.
+ --> tests/ui/frieze_attr_on_struct.rs:4:1
+  |
+4 | #[frieze(max_length = 10)]
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^

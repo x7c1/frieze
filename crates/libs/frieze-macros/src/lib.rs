@@ -75,6 +75,32 @@
 //! is rejected at compile time: without the pair, the three-state
 //! missing / null / present mapping collapses on the wire.
 //!
+//! # Field attribute: `#[frieze(max_length = ...)]`
+//!
+//! `frieze` is registered as a helper attribute of the derive. On a
+//! named-struct field whose schema is a plain `type: string` — `String`,
+//! `Box` / `Rc` / `Arc` of it, and `Option<...>` / `Maybe<...>` of those
+//! — `#[frieze(max_length = <expr>)]` emits `maxLength` next to the
+//! string schema's `type` (under OAS 3.0 and 3.1 alike):
+//!
+//! ```ignore
+//! #[derive(Schema)]
+//! pub struct Comment {
+//!     #[frieze(max_length = Comment::BODY_MAX_LEN)]
+//!     body: String,
+//! }
+//! ```
+//!
+//! The expression is not read by the macro; it is passed through into
+//! the generated `Schema::schema()` body and evaluated there as a
+//! `usize`, so a constant of the user's type, a literal, or any constant
+//! expression works, and a mistyped one is a compile error at the
+//! user's tokens. The attribute on any other field type, on the struct
+//! or enum itself, on an enum variant, a repeated or value-less
+//! `max_length`, and any other key are compile errors. A module that
+//! imports the `frieze` attribute macro by its bare name can still use
+//! the field attribute: rustc resolves it to the derive's helper.
+//!
 //! The expansion routes every reference through the `frieze::__private`
 //! module so downstream users only need to depend on the `frieze` crate.
 
@@ -89,6 +115,7 @@ mod doc;
 mod expand_enum;
 mod expand_struct;
 mod field;
+mod frieze_attr;
 mod namespace_attr;
 mod property_type;
 mod register;
@@ -97,9 +124,11 @@ mod serde_scan;
 mod ty;
 
 /// Derive `frieze::Schema`. See the crate-level docs for the supported
-/// top-level shapes (named struct, unit-variant enum) and the mapping
-/// table for struct fields.
-#[proc_macro_derive(Schema)]
+/// top-level shapes (named struct, unit-variant enum, internally-tagged
+/// enum), the mapping table for struct fields, and the
+/// `#[frieze(max_length = ...)]` field attribute, which this derive
+/// registers as its helper attribute.
+#[proc_macro_derive(Schema, attributes(frieze))]
 pub fn derive_schema(input: TokenStream) -> TokenStream {
     let ast = parse_macro_input!(input as DeriveInput);
     expand(ast)
@@ -109,7 +138,9 @@ pub fn derive_schema(input: TokenStream) -> TokenStream {
 
 /// The `#[frieze(...)]` attribute macro.
 ///
-/// Currently the only recognised sub-keyword is `namespace`. The
+/// Currently the only recognised sub-keyword is `namespace`. (The
+/// `#[frieze(max_length = ...)]` field attribute is not this macro but
+/// the helper attribute of `#[derive(Schema)]`.) The
 /// `#[frieze(namespace)]` form is applied to a `mod` declaration to
 /// register the module as a namespace for OAS schema-name composition
 /// — see `namespace_attr::expand_namespace` in the source for the full semantics.

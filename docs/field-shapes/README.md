@@ -34,3 +34,4 @@ The specification is split by topic:
 | [internally-tagged-enums.md](internally-tagged-enums.md) | `oneOf` + `discriminator` schemas from `#[serde(tag = "...")]` enums                             |
 | [wire-names.md](wire-names.md)                           | `rename` / `rename_all`, wire-name uniqueness, unsupported serde attributes                      |
 | [descriptions.md](descriptions.md)                       | Doc comments to `description`                                                                    |
+| [max-length.md](max-length.md)                           | `#[frieze(max_length = ...)]` field attribute to `maxLength`                                     |

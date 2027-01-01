@@ -4,11 +4,12 @@ use crate::description::normalize_description;
 use crate::error::Error;
 use crate::presence::Presence;
 use crate::property_name::PropertyName;
-use crate::property_type::PropertyType;
+use crate::property_type::{primitive_property_type_for, PropertyType};
 
 /// A property attached to a schema, in its validated form.
 ///
-/// A property is the quadruple (name, type, presence, description).
+/// A property is the tuple (name, type, presence, description, maximum
+/// length).
 /// **Presence** controls whether the field name is listed under the
 /// schema's `required` array; **nullability** of the value is encoded
 /// inside [`PropertyType`] via [`PropertyType::Nullable`]. The two axes
@@ -16,6 +17,10 @@ use crate::property_type::PropertyType;
 /// enumerate. **Description** carries optional free-form text sourced
 /// from the originating Rust `///` doc-comment; it is rendered as the
 /// `description` field of the per-property OAS schema when present.
+/// **Maximum length** is an optional upper bound on the length of a
+/// string value, rendered as `maxLength` next to the string schema's
+/// `type`; it is only allowed on a property whose value is a plain
+/// string (see [`Property::with_max_length`]).
 ///
 /// Validation happens once, in [`Property::new`]. The fields are `pub`
 /// because the type's contract is its shape, not behavior: callers may read
@@ -42,6 +47,10 @@ pub struct Property {
     /// the renderer never emits an empty `description` key (see the
     /// empty-container omission rule).
     pub description: Option<String>,
+    /// Upper bound on the length of the string value, rendered as the
+    /// `maxLength` field of the per-property OAS schema when present.
+    /// Set through [`Property::with_max_length`].
+    pub max_length: Option<usize>,
 }
 
 impl Property {
@@ -58,6 +67,7 @@ impl Property {
             ty,
             presence,
             description: None,
+            max_length: None,
         })
     }
 
@@ -69,11 +79,48 @@ impl Property {
         self.description = description.and_then(normalize_description);
         self
     }
+
+    /// Attaches an upper bound on the length of the property's string
+    /// value, rendered as `maxLength`. `None` leaves the property
+    /// without a bound.
+    ///
+    /// Rejects a bound on a property whose value is not a plain string
+    /// with [`Error::MaxLengthOnNonStringProperty`]. A plain string is
+    /// [`PropertyType::String`], or a [`PropertyType::Reference`] to the
+    /// primitive `String` schema (which the boundary conversion inlines
+    /// as `type: string`), optionally wrapped once in
+    /// [`PropertyType::Nullable`].
+    pub fn with_max_length(mut self, max_length: Option<usize>) -> Result<Self, Error> {
+        if max_length.is_some() && !is_plain_string(&self.ty) {
+            return Err(Error::MaxLengthOnNonStringProperty {
+                property: self.name.as_str().to_string(),
+            });
+        }
+        self.max_length = max_length;
+        Ok(self)
+    }
+}
+
+/// Whether `ty` renders as a plain `type: string` schema, possibly
+/// nullable. See [`Property::with_max_length`].
+fn is_plain_string(ty: &PropertyType) -> bool {
+    let leaf = match ty {
+        PropertyType::Nullable(inner) => inner.as_ref(),
+        other => other,
+    };
+    match leaf {
+        PropertyType::String => true,
+        PropertyType::Reference(name) => {
+            primitive_property_type_for(name) == Some(PropertyType::String)
+        }
+        _ => false,
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::schema_name::SchemaName;
 
     #[test]
     fn rejects_empty_name() {
@@ -128,6 +175,81 @@ mod tests {
             .unwrap()
             .with_description(Some("   \n\t  ".into()));
         assert_eq!(property.description, None);
+    }
+
+    #[test]
+    fn with_max_length_attaches_bound_to_string() {
+        let property = Property::new("name", PropertyType::String, Presence::Required)
+            .unwrap()
+            .with_max_length(Some(80))
+            .unwrap();
+        assert_eq!(property.max_length, Some(80));
+    }
+
+    #[test]
+    fn with_max_length_accepts_nullable_string() {
+        let property = Property::new(
+            "name",
+            PropertyType::Nullable(Box::new(PropertyType::String)),
+            Presence::Optional,
+        )
+        .unwrap()
+        .with_max_length(Some(80))
+        .unwrap();
+        assert_eq!(property.max_length, Some(80));
+    }
+
+    #[test]
+    fn with_max_length_accepts_reference_to_primitive_string() {
+        let string_ref = || PropertyType::Reference(SchemaName::new("String").unwrap());
+        for ty in [string_ref(), PropertyType::Nullable(Box::new(string_ref()))] {
+            let property = Property::new("name", ty, Presence::Required)
+                .unwrap()
+                .with_max_length(Some(3))
+                .unwrap();
+            assert_eq!(property.max_length, Some(3));
+        }
+    }
+
+    #[test]
+    fn with_max_length_none_is_accepted_on_any_type() {
+        let property = Property::new("id", PropertyType::Int64, Presence::Required)
+            .unwrap()
+            .with_max_length(None)
+            .unwrap();
+        assert_eq!(property.max_length, None);
+    }
+
+    #[test]
+    fn with_max_length_rejects_non_string_types() {
+        let cases = [
+            PropertyType::Int64,
+            PropertyType::Boolean,
+            PropertyType::Uuid,
+            PropertyType::DateTime,
+            PropertyType::Array(Box::new(PropertyType::String)),
+            PropertyType::Nullable(Box::new(PropertyType::Array(Box::new(
+                PropertyType::String,
+            )))),
+            PropertyType::Reference(SchemaName::new("User").unwrap()),
+            PropertyType::Reference(SchemaName::new("Int64").unwrap()),
+            PropertyType::Nullable(Box::new(PropertyType::Reference(
+                SchemaName::new("User").unwrap(),
+            ))),
+        ];
+        for ty in cases {
+            let err = Property::new("field", ty.clone(), Presence::Required)
+                .unwrap()
+                .with_max_length(Some(10))
+                .unwrap_err();
+            assert_eq!(
+                err,
+                Error::MaxLengthOnNonStringProperty {
+                    property: "field".into()
+                },
+                "expected `{ty:?}` to be rejected"
+            );
+        }
     }
 
     #[test]
